@@ -396,6 +396,19 @@ fn from_object(obj: &Map<String, Value>) -> (Settings, Vec<String>) {
 mod tests {
     use super::*;
 
+    /// An absolute path that is valid on the current OS (`C:\\…` on Windows).
+    fn abs_path(name: &str) -> String {
+        let base = if cfg!(windows) {
+            "C:\\tools"
+        } else {
+            "/usr/bin"
+        };
+        std::path::Path::new(base)
+            .join(name)
+            .to_string_lossy()
+            .into_owned()
+    }
+
     fn loaded(text: &str) -> (Settings, Vec<String>) {
         match load(text) {
             LoadOutcome::Loaded {
@@ -428,11 +441,11 @@ mod tests {
         });
         s.path_binaries = Some(PathTrust {
             adb: TrustedFile {
-                path: "/usr/bin/adb".into(),
+                path: abs_path("adb"),
                 sha256: "a".repeat(64),
             },
             scrcpy: TrustedFile {
-                path: "/usr/bin/scrcpy".into(),
+                path: abs_path("scrcpy"),
                 sha256: "b".repeat(64),
             },
         });
