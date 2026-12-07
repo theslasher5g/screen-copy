@@ -96,6 +96,11 @@ impl DeviceService {
         Ok(views)
     }
 
+    /// Raw device table as last parsed (backend-internal use only).
+    pub fn current(&self) -> Vec<AdbDevice> {
+        self.current.lock().map(|c| c.clone()).unwrap_or_default()
+    }
+
     /// Current view without running adb.
     pub fn snapshot(&self) -> Vec<DeviceView> {
         self.current
@@ -104,10 +109,6 @@ impl DeviceService {
             .unwrap_or_default()
     }
 
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "used by device commands from step c on")
-    )]
     /// Resolves an opaque id from the UI to the device last seen by adb.
     pub fn resolve(&self, id: &str) -> Result<AdbDevice, AppError> {
         let cur = self.current.lock().map_err(|_| AppError::Internal)?;
@@ -128,7 +129,8 @@ impl DeviceService {
         }
     }
 
-    fn id_for(&self, serial: &Serial) -> String {
+    /// Opaque id for a serial (stable for the lifetime of this service).
+    pub fn id_for(&self, serial: &Serial) -> String {
         let Ok(mut mac) = <Hmac<Sha256> as KeyInit>::new_from_slice(&self.id_key) else {
             return String::new();
         };

@@ -39,4 +39,25 @@ Notiere bei jedem Durchlauf: Datum, App-Version (Commit), Betriebssystem, Ergebn
 | 2.9  | Windows: `netstat -ano \| findstr 5037`                                                                                                                                                     | nur `127.0.0.1:5037` im Zustand LISTENING                                                                           |
 | 2.10 | Binaries-Manipulation: im installierten Ordner (`/usr/lib/Screen Copy/binaries/adb` bzw. `C:\Program Files\Screen Copy\binaries\adb.exe`) ein Byte ändern (nur Testsystem!) und App starten | Rote Meldung „Prüfsumme stimmt nicht: adb“, keine Geräteliste, kein adb-Prozess                                     |
 
-Weitere Abschnitte (Spiegeln, WLAN, Tray, Diagnose) folgen mit den jeweiligen Schritten.
+## 3. Spiegeln (Schritt c)
+
+Voraussetzung: Handy per USB verbunden und autorisiert (Abschnitt 2).
+
+| #    | Schritt                                                                       | Erwartung                                                                                                             |
+| ---- | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| 3.1  | Seite „Spiegeln“, Standardoptionen, „Spiegeln starten“                        | Fenster „Screen Copy · <Modell>“ mit dem Handybildschirm, Status „Spiegelt“, auf „Geräte“ zusätzlich Badge „Spiegelt“ |
+| 3.2  | Im Spiegelfenster klicken, scrollen, tippen                                   | Eingaben kommen am Handy an                                                                                           |
+| 3.3  | Ton am Handy abspielen (z. B. Video)                                          | Ton kommt am Laptop                                                                                                   |
+| 3.4  | „Spiegeln stoppen“                                                            | Fenster schließt sich innerhalb von ≤ 3 s, Hinweis „Spiegelung beendet …“, Status „Verbunden“                         |
+| 3.5  | Erneut starten, dann das scrcpy-Fenster selbst schließen                      | Hinweis „Das Spiegel-Fenster wurde geschlossen“, Status „Verbunden“                                                   |
+| 3.6  | Während der Spiegelung Kabel ziehen                                           | Hinweis „Verbindung … getrennt“, Gerät verschwindet                                                                   |
+| 3.7  | Optionen: 1024 px, 2 Mbit/s, 30 fps, Bildschirm aus, Ton aus                  | Bild sichtbar unschärfer; Handy-Display aus, Spiegel läuft; kein Ton am Laptop                                        |
+| 3.8  | Nach 3.7 stoppen                                                              | Handy-Display ist wieder an bzw. lässt sich normal einschalten                                                        |
+| 3.9  | Modus „UHID“ (vorher Layout am Handy einstellen), Text in ein Textfeld tippen | Umlaute/Sonderzeichen kommen korrekt an                                                                               |
+| 3.10 | Bitrate „0,2“ eingeben                                                        | Rote Meldung, Start-Button deaktiviert                                                                                |
+| 3.11 | Während der Spiegelung die App normal beenden                                 | scrcpy-Fenster schließt sich mit                                                                                      |
+| 3.12 | **Absturz-Test Linux:** während der Spiegelung `pkill -9 -f screen-copy`      | scrcpy-Fenster schließt sich innerhalb von ~1 s (`pgrep scrcpy` leer)                                                 |
+| 3.13 | **Absturz-Test Windows:** Task-Manager → „Screen Copy“ → Task beenden         | scrcpy-Fenster schließt sich, kein `scrcpy.exe` mehr im Task-Manager                                                  |
+| 3.14 | Zwei Geräte (falls vorhanden) nacheinander starten                            | Beide spiegeln gleichzeitig, Stoppen betrifft nur das gewählte                                                        |
+
+Weitere Abschnitte (WLAN, Tray, Diagnose) folgen mit den jeweiligen Schritten.

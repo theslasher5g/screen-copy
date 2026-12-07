@@ -26,6 +26,12 @@ sha2 = "0.11"
 hmac = "0.13"
 getrandom = "0.4"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1", features = ["process"] }
+
+[target.'cfg(windows)'.dependencies]
+win32job = "2"
+
 [profile.release]
 codegen-units = 1
 lto = true
@@ -34,7 +40,9 @@ panic = "abort"
 strip = true
 
 [lints.rust]
-unsafe_code = "forbid"
+# `deny` instead of `forbid` so that exactly one audited block (Linux
+# `pre_exec`, see src/platform/linux.rs) can opt out with a justification.
+unsafe_code = "deny"
 
 [lints.clippy]
 all = { level = "deny", priority = -1 }

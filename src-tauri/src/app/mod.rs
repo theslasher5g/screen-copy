@@ -17,6 +17,10 @@ pub fn run() {
             commands::backend_status,
             commands::list_devices,
             commands::refresh_devices,
+            commands::default_mirror_options,
+            commands::start_mirror,
+            commands::stop_mirror,
+            commands::sessions,
         ])
         .setup(|app| {
             let state = app.state::<Arc<AppState>>().inner().clone();

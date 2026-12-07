@@ -1,6 +1,22 @@
 //! Platform-specific details: executable names, child-process environment and
 //! process creation flags. Everything OS-dependent lives here.
 
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(windows)]
+mod windows;
+
+#[cfg(target_os = "linux")]
+pub use linux::{kill_with_parent, request_terminate};
+#[cfg(windows)]
+pub use windows::{kill_with_parent, request_terminate};
+
+/// Hook after a child process was spawned (Windows: assign to job object).
+pub fn after_spawn(_child: &std::process::Child) {
+    #[cfg(windows)]
+    windows::after_spawn(_child);
+}
+
 use std::ffi::OsString;
 use std::path::Path;
 use std::process::{Command, Stdio};

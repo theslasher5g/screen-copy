@@ -3,6 +3,7 @@
 use crate::domain::adb_parser::AdbVersion;
 use crate::infra::binaries::{BinaryError, BinarySet};
 use crate::service::devices::DeviceService;
+use crate::service::mirror::MirrorService;
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
@@ -14,6 +15,7 @@ pub enum Backend {
         binaries: BinarySet,
         adb_version: Option<AdbVersion>,
         devices: Arc<DeviceService>,
+        mirror: Arc<MirrorService>,
     },
 }
 
@@ -71,13 +73,26 @@ impl AppState {
         }
     }
 
+    pub fn services(&self) -> Option<(Arc<DeviceService>, Arc<MirrorService>)> {
+        match self.backend.read().as_deref() {
+            Ok(Backend::Ready {
+                devices, mirror, ..
+            }) => Some((devices.clone(), mirror.clone())),
+            _ => None,
+        }
+    }
+
     pub fn is_stopping(&self) -> bool {
         self.stop.load(Ordering::SeqCst)
     }
 
-    /// Called on app exit. Later steps also stop scrcpy and disconnect Wi-Fi
-    /// devices here.
+    /// Called on app exit: stops the poller and terminates every scrcpy
+    /// process (clean shutdown first, then kill). Later steps also disconnect
+    /// Wi-Fi devices here.
     pub fn shutdown(&self) {
         self.stop.store(true, Ordering::SeqCst);
+        if let Some((_, mirror)) = self.services() {
+            mirror.stop_all();
+        }
     }
 }

@@ -12,7 +12,6 @@ use std::time::Duration;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Program {
     Adb,
-    #[expect(dead_code, reason = "scrcpy is started from step c on")]
     Scrcpy,
 }
 
@@ -22,6 +21,12 @@ pub struct ExecOutput {
     pub code: Option<i32>,
     pub stdout: String,
     pub stderr: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ExitInfo {
+    pub success: bool,
+    pub code: Option<i32>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -34,6 +39,18 @@ pub enum ExecError {
     Io(std::io::ErrorKind),
 }
 
+/// A long-running child process (scrcpy). Dropping it kills and reaps the
+/// process, so no zombie or orphan is left behind.
+pub trait ChildProcess: Send {
+    /// Non-blocking check whether the process has exited.
+    fn try_wait(&mut self) -> Result<Option<ExitInfo>, ExecError>;
+    /// Asks the process to quit (SIGTERM on Unix), waits up to `grace`, then
+    /// kills it. Always reaps the process.
+    fn terminate(&mut self, grace: Duration) -> Option<ExitInfo>;
+    /// The last lines of combined stdout/stderr (bounded).
+    fn output_tail(&self) -> String;
+}
+
 pub trait ProcessRunner: Send + Sync {
     /// Runs a program to completion with the given arguments (never through a
     /// shell) and a hard timeout; the process is killed when it expires.
@@ -43,6 +60,13 @@ pub trait ProcessRunner: Send + Sync {
         args: &[OsString],
         timeout: Duration,
     ) -> Result<ExecOutput, ExecError>;
+
+    /// Starts a long-running program (never through a shell).
+    fn spawn(
+        &self,
+        program: Program,
+        args: &[OsString],
+    ) -> Result<Box<dyn ChildProcess>, ExecError>;
 }
 
 /// Convenience to build an argument vector from string slices.

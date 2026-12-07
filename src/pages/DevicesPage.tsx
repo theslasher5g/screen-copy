@@ -5,6 +5,7 @@ import {
   type AppError,
   type DeviceView,
   type Os,
+  type SessionView,
 } from '../api/backend';
 import { StatusBadge } from '../components/StatusBadge';
 import { errorMessage, stateHint } from '../app/messages';
@@ -12,6 +13,7 @@ import { useI18n } from '../i18n';
 
 interface Props {
   devices: DeviceView[];
+  sessions: SessionView[];
   error: AppError | null;
   os: Os;
   ready: boolean;
@@ -19,7 +21,7 @@ interface Props {
   onSelect: (id: string) => void;
 }
 
-export function DevicesPage({ devices, error, os, ready, selectedId, onSelect }: Props) {
+export function DevicesPage({ devices, sessions, error, os, ready, selectedId, onSelect }: Props) {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [refreshError, setRefreshError] = useState<AppError | null>(null);
@@ -83,6 +85,9 @@ export function DevicesPage({ devices, error, os, ready, selectedId, onSelect }:
                   <td>{t(`connection.${d.connection}`)}</td>
                   <td>
                     <StatusBadge state={d.state} />
+                    {sessions.some((s) => s.deviceId === d.id && s.state.state === 'mirroring') && (
+                      <span className="badge badge-ok badge-gap">{t('conn.mirroring')}</span>
+                    )}
                   </td>
                   <td>
                     <code>{d.serialHint}</code>

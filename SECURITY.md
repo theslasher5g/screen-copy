@@ -72,7 +72,29 @@ vulnerability reporting“ in diesem Repository.
   `ADB_VENDOR_KEYS`, `ANDROID_ADB_SERVER_ADDRESS` oder `LD_PRELOAD` werden nicht vererbt.
   Jeder Aufruf hat ein hartes Timeout; danach wird der Prozess beendet und eingesammelt
   (kein Zombie). Die Ausgabe wird auf 1 MB begrenzt.
-- Fehlertexte von adb werden vor der Anzeige bereinigt: IPv4/IPv6-Adressen (auch mit Port
+- **scrcpy-Argumente** entstehen ausschließlich im Argument-Builder
+  (`domain/scrcpy_args.rs`) aus einem streng typisierten Optionsobjekt: unbekannte
+  JSON-Felder werden abgelehnt (`deny_unknown_fields`), Zahlen haben feste Bereiche
+  (Auflösung 240–4096, Bitrate 500–100 000 kbit/s, FPS 5–144), Eingabemodi sind ein Enum
+  (`sdk`/`uhid`, kein `aoa`). Ein Test stellt sicher, dass `--tcpip`, `--otg`, `--record` &
+  Co. nie erzeugt werden. Der Fenstertitel enthält nur einen bereinigten Modellnamen.
+
+### Prozess-Lebenszyklus
+
+- Jede scrcpy-Sitzung wird explizit gestartet und vom Supervisor (alle 250 ms) überwacht.
+  Beim Stoppen bekommt scrcpy zuerst SIGTERM (Linux) und 3 s Zeit, um sauber zu beenden
+  (stellt den Bildschirmzustand am Handy wieder her), danach `kill`. Der Prozess wird
+  immer eingesammelt (kein Zombie); auch das Verwerfen eines Handles beendet ihn.
+- **Absturz der App:** Unter Linux setzt jeder Kindprozess `PR_SET_PDEATHSIG=SIGTERM`; alle
+  Kindprozesse werden von einem langlebigen Thread gestartet, weil das Signal an den
+  startenden _Thread_ gebunden ist. Unter Windows hängen alle Kindprozesse in einem Job
+  Object mit `KILL_ON_JOB_CLOSE`. So läuft scrcpy nie verwaist weiter. Getestet: Stirbt der
+  startende Thread, endet der Kindprozess.
+- **Einzige `unsafe`-Stelle:** `pre_exec` in `src-tauri/src/platform/linux.rs`. Die Closure
+  ruft nur async-signal-sichere Syscalls (`prctl`, `getppid`) über `rustix` auf. Der Rest des
+  Crates ist `unsafe`-frei (`unsafe_code = "deny"`, lokal begründet erlaubt).
+- Beim Beenden der App werden alle Sitzungen gestoppt.
+- Fehlertexte von adb und scrcpy werden vor der Anzeige bereinigt: IPv4/IPv6-Adressen (auch mit Port
   oder `tcp:`-Präfix), mDNS-Namen und 6-stellige Codes werden zu `[redacted]`. `Debug` von
   `Serial` gibt nur die maskierte Form aus.
 

@@ -1,15 +1,25 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  defaultMirrorOptions,
   getAppInfo,
   getBackendStatus,
+  getSessions,
   listDevices,
   onBackendStatus,
   onDevicesChanged,
+  onMirrorEnded,
+  onSessionsChanged,
   type AppError,
   type BackendStatus,
   type DeviceView,
+  type MirrorEndedEvent,
+  type MirrorOptions,
   type Os,
+  type SessionView,
 } from '../api/backend';
+import { FALLBACK_OPTIONS } from './mirrorOptions';
+import { mirrorEndMessage } from './messages';
+import { MirrorPage } from '../pages/MirrorPage';
 import { BackendBanner } from '../components/BackendBanner';
 import { DevicesPage } from '../pages/DevicesPage';
 import { I18nContext, translate, type I18n, type Lang, type MessageKey } from '../i18n';
@@ -34,6 +44,9 @@ export function App() {
   const [devices, setDevices] = useState<DeviceView[]>([]);
   const [devicesError, setDevicesError] = useState<AppError | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [sessions, setSessions] = useState<SessionView[]>([]);
+  const [options, setOptions] = useState<MirrorOptions>(FALLBACK_OPTIONS);
+  const [ended, setEnded] = useState<MirrorEndedEvent | null>(null);
 
   const i18n = useMemo<I18n>(
     () => ({ lang, setLang, t: (key, params) => translate(lang, key, params) }),
@@ -64,6 +77,8 @@ export function App() {
       }),
     );
     keep(onBackendStatus(setStatus));
+    keep(onSessionsChanged(setSessions));
+    keep(onMirrorEnded(setEnded));
 
     getAppInfo()
       .then((info) => {
@@ -76,6 +91,12 @@ export function App() {
       .catch(() => undefined);
     listDevices()
       .then(setDevices)
+      .catch(() => undefined);
+    getSessions()
+      .then(setSessions)
+      .catch(() => undefined);
+    defaultMirrorOptions()
+      .then(setOptions)
       .catch(() => undefined);
 
     return () => {
@@ -133,11 +154,23 @@ export function App() {
           {page === 'devices' ? (
             <DevicesPage
               devices={devices}
+              sessions={sessions}
               error={devicesError}
               os={os}
               ready={status.state === 'ready'}
               selectedId={activeId}
               onSelect={setSelectedId}
+            />
+          ) : page === 'mirror' ? (
+            <MirrorPage
+              key={lang}
+              devices={devices}
+              sessions={sessions}
+              selectedId={activeId}
+              onSelect={setSelectedId}
+              options={options}
+              onOptionsChange={setOptions}
+              ready={status.state === 'ready'}
             />
           ) : (
             <section>
@@ -147,6 +180,23 @@ export function App() {
           )}
         </main>
       </div>
+      {ended && (
+        <div
+          className={`toast ${ended.end.reason === 'failed' ? 'toast-danger' : ''}`}
+          role={ended.end.reason === 'failed' ? 'alert' : 'status'}
+        >
+          {mirrorEndMessage(t, ended.end)}
+          <button
+            type="button"
+            className="btn btn-small"
+            onClick={() => {
+              setEnded(null);
+            }}
+          >
+            OK
+          </button>
+        </div>
+      )}
     </I18nContext.Provider>
   );
 }

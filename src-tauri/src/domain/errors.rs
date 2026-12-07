@@ -20,16 +20,20 @@ pub enum AppError {
     #[error("adb failed")]
     AdbFailed { detail: String },
     /// The requested device id is unknown (device gone or stale UI).
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "used by device commands from step c on")
-    )]
     #[error("unknown device")]
     UnknownDevice,
     /// An input value did not pass validation.
-    #[expect(dead_code, reason = "used by input commands from step c on")]
     #[error("invalid input")]
     InvalidInput { field: String },
+    /// The device is not in a state that allows this action (e.g. unauthorized).
+    #[error("device not ready")]
+    DeviceNotReady,
+    #[error("mirroring already running")]
+    MirrorAlreadyRunning,
+    #[error("mirroring not running")]
+    MirrorNotRunning,
+    #[error("scrcpy could not be started")]
+    ScrcpyNotStartable,
     #[error("internal error")]
     Internal,
 }

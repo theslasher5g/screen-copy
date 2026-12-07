@@ -1,4 +1,4 @@
-import type { AppError, BinaryError, DeviceState, Os } from '../api/backend';
+import type { AppError, BinaryError, ConnState, DeviceState, MirrorEnd, Os } from '../api/backend';
 import type { MessageKey } from '../i18n';
 
 type T = (key: MessageKey, params?: Record<string, string | number>) => string;
@@ -19,6 +19,14 @@ export function errorMessage(t: T, err: AppError): string {
       return t('error.unknown_device');
     case 'invalid_input':
       return t('error.invalid_input');
+    case 'device_not_ready':
+      return t('error.device_not_ready');
+    case 'mirror_already_running':
+      return t('error.mirror_already_running');
+    case 'mirror_not_running':
+      return t('error.mirror_not_running');
+    case 'scrcpy_not_startable':
+      return t('error.scrcpy_not_startable');
     case 'internal':
       return t('error.internal');
   }
@@ -56,5 +64,30 @@ export function stateHint(t: T, state: DeviceState, os: Os): string | null {
         : t('device.hint.no_permissions_linux');
     default:
       return t(`device.hint.${state}`);
+  }
+}
+
+/** Message for how a mirroring session ended, with a next step on failure. */
+export function mirrorEndMessage(t: T, end: MirrorEnd): string {
+  switch (end.reason) {
+    case 'stopped':
+      return t('mirror.end.stopped');
+    case 'window_closed':
+      return t('mirror.end.window_closed');
+    case 'device_disconnected':
+      return t('mirror.end.device_disconnected');
+    case 'failed':
+      return `${t(`mirror.fail.${end.kind}`)}${end.detail ? ` (${end.detail})` : ''}`;
+  }
+}
+
+export function connStateLabel(t: T, s: ConnState): string {
+  switch (s.state) {
+    case 'reconnecting':
+      return t('conn.reconnecting', { attempt: s.attempt, max: 5 });
+    case 'error':
+      return t(`conn.error.${s.reason}`);
+    default:
+      return t(`conn.${s.state}`);
   }
 }

@@ -51,6 +51,55 @@ export type BackendStatus =
       adbVersion: { protocol: Triple; platformTools: Triple | null } | null;
     };
 
+export type InputMode = 'sdk' | 'uhid';
+
+export interface MirrorOptions {
+  maxSize: number | null;
+  videoBitRateKbps: number;
+  maxFps: number | null;
+  turnScreenOff: boolean;
+  stayAwake: boolean;
+  audio: boolean;
+  inputMode: InputMode;
+}
+
+export type FailReason =
+  'unauthorized' | 'not_found' | 'pairing_failed' | 'mirror_failed' | 'reconnect_exhausted';
+
+export type ConnState =
+  | { state: 'disconnected' }
+  | { state: 'searching' }
+  | { state: 'pairing' }
+  | { state: 'connected' }
+  | { state: 'mirroring' }
+  | { state: 'reconnecting'; attempt: number }
+  | { state: 'error'; reason: FailReason };
+
+export interface SessionView {
+  deviceId: string;
+  state: ConnState;
+}
+
+export type FailureKind =
+  | 'unauthorized'
+  | 'device_not_found'
+  | 'uhid_unsupported'
+  | 'audio_unsupported'
+  | 'encoder_failed'
+  | 'no_display'
+  | 'unknown';
+
+export type MirrorEnd =
+  | { reason: 'stopped' }
+  | { reason: 'window_closed' }
+  | { reason: 'device_disconnected' }
+  | { reason: 'failed'; kind: FailureKind; detail: string };
+
+export interface MirrorEndedEvent {
+  deviceId: string;
+  end: MirrorEnd;
+}
+
 export type AppError =
   | { code: 'binaries_unavailable'; reason: string }
   | { code: 'adb_not_startable' }
@@ -58,6 +107,10 @@ export type AppError =
   | { code: 'adb_failed'; detail: string }
   | { code: 'unknown_device' }
   | { code: 'invalid_input'; field: string }
+  | { code: 'device_not_ready' }
+  | { code: 'mirror_already_running' }
+  | { code: 'mirror_not_running' }
+  | { code: 'scrcpy_not_startable' }
   | { code: 'internal' };
 
 export interface DevicesEvent {
@@ -95,6 +148,34 @@ export function onDevicesChanged(cb: (ev: DevicesEvent) => void): Promise<Unlist
 
 export function onBackendStatus(cb: (s: BackendStatus) => void): Promise<UnlistenFn> {
   return listen<BackendStatus>('backend-status', (e) => {
+    cb(e.payload);
+  });
+}
+
+export function defaultMirrorOptions(): Promise<MirrorOptions> {
+  return invoke<MirrorOptions>('default_mirror_options');
+}
+
+export function startMirror(deviceId: string, options: MirrorOptions): Promise<void> {
+  return invoke('start_mirror', { deviceId, options });
+}
+
+export function stopMirror(deviceId: string): Promise<void> {
+  return invoke('stop_mirror', { deviceId });
+}
+
+export function getSessions(): Promise<SessionView[]> {
+  return invoke<SessionView[]>('sessions');
+}
+
+export function onSessionsChanged(cb: (s: SessionView[]) => void): Promise<UnlistenFn> {
+  return listen<SessionView[]>('sessions-changed', (e) => {
+    cb(e.payload);
+  });
+}
+
+export function onMirrorEnded(cb: (e: MirrorEndedEvent) => void): Promise<UnlistenFn> {
+  return listen<MirrorEndedEvent>('mirror-ended', (e) => {
     cb(e.payload);
   });
 }

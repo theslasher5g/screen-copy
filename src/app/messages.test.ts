@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { translate, type MessageKey } from '../i18n';
-import { errorMessage, stateHint, binaryErrorMessage } from './messages';
-import type { AppError, BinaryError, DeviceState } from '../api/backend';
+import {
+  binaryErrorMessage,
+  connStateLabel,
+  errorMessage,
+  mirrorEndMessage,
+  stateHint,
+} from './messages';
+import type { AppError, BinaryError, ConnState, DeviceState, FailureKind } from '../api/backend';
 
 const t = (key: MessageKey, params?: Record<string, string | number>) =>
   translate('de', key, params);
@@ -15,6 +21,10 @@ describe('messages', () => {
       { code: 'adb_failed', detail: 'boom' },
       { code: 'unknown_device' },
       { code: 'invalid_input', field: 'ip' },
+      { code: 'device_not_ready' },
+      { code: 'mirror_already_running' },
+      { code: 'mirror_not_running' },
+      { code: 'scrcpy_not_startable' },
       { code: 'internal' },
     ];
     for (const e of errors) {
@@ -52,5 +62,39 @@ describe('messages', () => {
   it('uses platform-specific USB permission hints', () => {
     expect(stateHint(t, 'no_permissions', 'linux')).toContain('udev');
     expect(stateHint(t, 'no_permissions', 'windows')).toContain('Treiber');
+  });
+
+  it('explains every mirror end', () => {
+    const kinds: FailureKind[] = [
+      'unauthorized',
+      'device_not_found',
+      'uhid_unsupported',
+      'audio_unsupported',
+      'encoder_failed',
+      'no_display',
+      'unknown',
+    ];
+    for (const kind of kinds) {
+      const msg = mirrorEndMessage(t, { reason: 'failed', kind, detail: '' });
+      expect(msg.length).toBeGreaterThan(10);
+    }
+    expect(mirrorEndMessage(t, { reason: 'stopped' })).toContain('Wireless Debugging');
+    expect(mirrorEndMessage(t, { reason: 'failed', kind: 'unknown', detail: 'x' })).toContain(
+      '(x)',
+    );
+  });
+
+  it('labels every connection state', () => {
+    const states: ConnState[] = [
+      { state: 'disconnected' },
+      { state: 'searching' },
+      { state: 'pairing' },
+      { state: 'connected' },
+      { state: 'mirroring' },
+      { state: 'reconnecting', attempt: 2 },
+      { state: 'error', reason: 'reconnect_exhausted' },
+    ];
+    for (const s of states) expect(connStateLabel(t, s)).not.toContain('{');
+    expect(connStateLabel(t, { state: 'reconnecting', attempt: 2 })).toContain('2/5');
   });
 });
