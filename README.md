@@ -24,6 +24,8 @@ Gespeicherte Daten:
 
 - Einstellungen und Profile: `settings.json` im Konfigurationsordner
   (`~/.config/dev.screencopy.app/` bzw. `%APPDATA%\dev.screencopy.app\`), ohne sensible Daten.
+- Protokoll (`audit.log`, ohne IPs und Seriennummern, rotiert bei 1 MB): Log-Ordner der App
+  (Linux `~/.local/share/dev.screencopy.app/logs/`, Windows `%LOCALAPPDATA%\\dev.screencopy.app\\logs\\`).
 - Zuletzt verwendete WLAN-Geräte: nur im Schlüsselbund des Betriebssystems (Linux: Secret
   Service, z. B. GNOME Keyring/KWallet/KeePassXC; Windows: Anmeldeinformationsverwaltung).
   Ohne Schlüsselbund wird nichts davon gespeichert.

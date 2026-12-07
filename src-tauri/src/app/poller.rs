@@ -10,13 +10,16 @@
 //!    max. 5) on its own thread so a slow `adb connect` never blocks
 //!    process supervision.
 
+use super::actions;
 use super::state::{AppState, Backend, BinarySource, KeystoreStatus, Services};
+use super::tray;
 use crate::domain::adb_parser::{parse_adb_version, ConnectionKind};
 use crate::domain::connection_fsm::ConnState;
 use crate::domain::errors::AppError;
 use crate::domain::scrcpy_output::MirrorEnd;
 use crate::exec::real::RealRunner;
 use crate::exec::{args, ProcessRunner, Program};
+use crate::infra::audit::Event;
 use crate::infra::binaries::{self, BinaryError, BinarySet};
 use crate::infra::keystore::{self, AUDIT_KEY};
 use crate::infra::path_binaries::{self, PathCandidate, VersionProblem};
@@ -32,6 +35,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 const TICK: Duration = Duration::from_millis(250);
 const DEVICE_POLL_EVERY_TICKS: u32 = 8;
+const GUARD_EVERY_TICKS: u32 = 4;
 const RECONNECT_TICK: Duration = Duration::from_millis(500);
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -137,11 +141,15 @@ fn open_keystore(app: &AppHandle, state: &AppState) {
     let status = if let Ok(mut k) = state.keystore.write() {
         match opened {
             Some((store, key)) => {
+                state.audit.set_key(&key);
                 k.store = Some(store);
                 k.audit_key = Some(key);
                 k.status = KeystoreStatus::Available;
             }
-            None => k.status = KeystoreStatus::Unavailable,
+            None => {
+                k.status = KeystoreStatus::Unavailable;
+                state.audit.record(Event::KeystoreUnavailable, None);
+            }
         }
         k.status
     } else {
@@ -283,7 +291,10 @@ fn run(app: &AppHandle, state: &Arc<AppState>, set: BinarySet, source: BinarySou
     let mut tick: u32 = 0;
     while !state.is_stopping() {
         for ev in s.conn.poll() {
-            emit_mirror_event(app, &s.devices, &ev);
+            actions::finish_mirror_event(app, state, &s, &ev, None);
+        }
+        if tick.is_multiple_of(GUARD_EVERY_TICKS) {
+            actions::run_guard(app, state, &s);
         }
 
         if tick.is_multiple_of(DEVICE_POLL_EVERY_TICKS) {
@@ -321,6 +332,8 @@ fn run(app: &AppHandle, state: &Arc<AppState>, set: BinarySet, source: BinarySou
             let _ = app.emit("sessions-changed", &sessions);
             last_sessions = sessions;
         }
+        // Cheap when nothing changed.
+        tray::refresh(app, state);
 
         tick = tick.wrapping_add(1);
         thread::sleep(TICK);
@@ -342,13 +355,17 @@ fn reconnect_loop(app: &AppHandle, state: &AppState, s: &Services) {
                 },
                 Some(ReconnectNotice::Reconnected { serial }) => {
                     s.recent.remember(due.target.clone(), None);
+                    actions::audit_device(state, s, Event::ReconnectOk, &serial);
                     ReconnectEvent::Reconnected {
                         device_id: s.devices.id_for(&serial),
                     }
                 }
-                Some(ReconnectNotice::Exhausted { serial }) => ReconnectEvent::Exhausted {
-                    device_id: s.devices.id_for(&serial),
-                },
+                Some(ReconnectNotice::Exhausted { serial }) => {
+                    actions::audit_device(state, s, Event::ReconnectGaveUp, &serial);
+                    ReconnectEvent::Exhausted {
+                        device_id: s.devices.id_for(&serial),
+                    }
+                }
                 None => continue,
             };
             let _ = app.emit("reconnect", event);

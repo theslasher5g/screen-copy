@@ -319,11 +319,24 @@ input[aria-invalid='true'] {
   background: var(--danger);
 }
 
-.toast {
+.toasts {
   position: fixed;
   right: 1.5rem;
   bottom: 1.5rem;
-  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-width: 440px;
+}
+
+.toast-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.toast {
+  max-width: 440px;
   background: var(--surface-2);
   border-left: 4px solid var(--accent);
   padding: 0.75rem 1rem;
@@ -333,10 +346,6 @@ input[aria-invalid='true'] {
 
 .toast-danger {
   border-left-color: var(--danger);
-}
-
-.toast button {
-  margin-left: 0.75rem;
 }
 
 .badge-gap {
@@ -432,4 +441,8 @@ input[aria-invalid='true'] {
   align-items: flex-end;
   gap: 0.75rem 1rem;
   margin-bottom: 1rem;
+}
+
+.card .field select {
+  max-width: 16rem;
 }

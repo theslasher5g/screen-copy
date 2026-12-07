@@ -1,11 +1,17 @@
-import { useId, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import {
+  auditRecent,
   deleteProfile,
   isAppError,
   revokePathBinaries,
+  setCloseToTray,
+  setHotkey,
   setLanguage,
+  setLimits,
   type AppError,
+  type AuditView,
   type BackendStatus,
+  type HotkeyStatus,
   type KeystoreStatus,
   type Language,
   type Os,
@@ -21,6 +27,35 @@ interface Props {
   keystore: KeystoreStatus;
   status: BackendStatus;
   os: Os;
+  hotkeyStatus: HotkeyStatus;
+  onHotkeyStatus: (s: HotkeyStatus) => void;
+}
+
+const SESSION_CHOICES = [15, 30, 60, 120, 240, 480];
+const IDLE_CHOICES = [5, 10, 15, 30, 60, 120, 240];
+const MODS = ['Ctrl', 'Alt', 'Shift', 'Super'] as const;
+type Mod = (typeof MODS)[number];
+const KEYS = [
+  ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'.split(''),
+  ...Array.from({ length: 12 }, (_, i) => `F${String(i + 1)}`),
+];
+
+function withCurrent(choices: number[], current: number): number[] {
+  return choices.includes(current) ? choices : [...choices, current].sort((a, b) => a - b);
+}
+
+/** Splits a stored hotkey ("Ctrl+Alt+M") into modifiers and key. */
+function splitHotkey(h: string | null): { mods: Mod[]; key: string } {
+  if (!h) return { mods: ['Ctrl', 'Alt'], key: 'M' };
+  const parts = h.split('+');
+  const key = parts[parts.length - 1] ?? 'M';
+  return { mods: MODS.filter((m) => parts.includes(m)), key };
+}
+
+function hotkeyText(mods: Mod[], key: string): string | null {
+  // Same rule as the backend: at least Ctrl, Alt or Super.
+  if (!mods.some((m) => m !== 'Shift')) return null;
+  return [...MODS.filter((m) => mods.includes(m)), key].join('+');
 }
 
 type Params = Record<string, string | number>;
@@ -46,7 +81,15 @@ function keystoreText(k: KeystoreStatus, os: Os): MessageKey {
     : 'settings.keystore.unavailable_linux';
 }
 
-export function SettingsPage({ view, onView, keystore, status, os }: Props) {
+export function SettingsPage({
+  view,
+  onView,
+  keystore,
+  status,
+  os,
+  hotkeyStatus,
+  onHotkeyStatus,
+}: Props) {
   const { t } = useI18n();
   const ids = useId();
   const [error, setError] = useState<AppError | null>(null);
@@ -65,6 +108,32 @@ export function SettingsPage({ view, onView, keystore, status, os }: Props) {
 
   const settings = view?.settings;
   const notice = view?.notice ? noticeText(view.notice) : null;
+
+  const minutesLabel = (n: number) =>
+    n >= 60 && n % 60 === 0 ? t('settings.hours', { n: n / 60 }) : t('settings.minutes', { n });
+
+  // Hotkey editor: local draft, applied as soon as it is valid.
+  const initial = splitHotkey(settings?.hotkey ?? null);
+  const [hkOn, setHkOn] = useState(settings?.hotkey != null);
+  const [hkMods, setHkMods] = useState<Mod[]>(initial.mods);
+  const [hkKey, setHkKey] = useState(initial.key);
+  const applyHotkey = (on: boolean, mods: Mod[], key: string) => {
+    setHkOn(on);
+    setHkMods(mods);
+    setHkKey(key);
+    setError(null);
+    setInfo(null);
+    const text = on ? hotkeyText(mods, key) : null;
+    if (on && text === null) return; // not valid yet: wait for a modifier
+    setHotkey(text)
+      .then((r) => {
+        onView(r.view);
+        onHotkeyStatus(r.status);
+      })
+      .catch((e: unknown) => {
+        setError(isAppError(e) ? e : { code: 'internal' });
+      });
+  };
 
   return (
     <section aria-labelledby={`${ids}-h`} className="stack">
@@ -124,10 +193,128 @@ export function SettingsPage({ view, onView, keystore, status, os }: Props) {
         )}
       </section>
 
+      <section className="card" aria-labelledby={`${ids}-sess`}>
+        <h3 id={`${ids}-sess`}>{t('settings.sessions')}</h3>
+        <p className="muted small">{t('settings.sessions.intro')}</p>
+        {settings && (
+          <div className="row">
+            <label className="field">
+              <span>{t('settings.session_limit')}</span>
+              <select
+                value={settings.sessionLimitMinutes}
+                onChange={(e) => {
+                  call(setLimits(Number(e.target.value), settings.idleMinutes));
+                }}
+              >
+                {withCurrent(SESSION_CHOICES, settings.sessionLimitMinutes).map((n) => (
+                  <option key={n} value={n}>
+                    {minutesLabel(n)}
+                  </option>
+                ))}
+              </select>
+              <small className="muted">{t('settings.session_limit.help')}</small>
+            </label>
+            <label className="field">
+              <span>{t('settings.idle')}</span>
+              <select
+                value={settings.idleMinutes}
+                onChange={(e) => {
+                  call(setLimits(settings.sessionLimitMinutes, Number(e.target.value)));
+                }}
+              >
+                {withCurrent(IDLE_CHOICES, settings.idleMinutes).map((n) => (
+                  <option key={n} value={n}>
+                    {minutesLabel(n)}
+                  </option>
+                ))}
+              </select>
+              <small className="muted">{t('settings.idle.help')}</small>
+            </label>
+          </div>
+        )}
+      </section>
+
+      <section className="card" aria-labelledby={`${ids}-tray`}>
+        <h3 id={`${ids}-tray`}>{t('settings.tray')}</h3>
+        {settings && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={settings.closeToTray}
+              onChange={(e) => {
+                call(setCloseToTray(e.target.checked));
+              }}
+            />
+            <span>
+              {t('settings.close_to_tray')}
+              <small className="muted block">{t('settings.close_to_tray.help')}</small>
+            </span>
+          </label>
+        )}
+        <fieldset className="radio-group">
+          <legend>{t('settings.hotkey')}</legend>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={hkOn}
+              onChange={(e) => {
+                applyHotkey(e.target.checked, hkMods, hkKey);
+              }}
+            />
+            <span>{t('settings.hotkey.enable')}</span>
+          </label>
+          {hkOn && (
+            <div className="row">
+              {MODS.map((m) => (
+                <label key={m} className="check">
+                  <input
+                    type="checkbox"
+                    checked={hkMods.includes(m)}
+                    onChange={(e) => {
+                      applyHotkey(
+                        true,
+                        e.target.checked ? [...hkMods, m] : hkMods.filter((x) => x !== m),
+                        hkKey,
+                      );
+                    }}
+                  />
+                  <span>{m}</span>
+                </label>
+              ))}
+              <label className="field">
+                <span>{t('settings.hotkey.key')}</span>
+                <select
+                  value={hkKey}
+                  onChange={(e) => {
+                    applyHotkey(true, hkMods, e.target.value);
+                  }}
+                >
+                  {KEYS.map((k) => (
+                    <option key={k} value={k}>
+                      {k}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          )}
+          <p className="muted small">{t('settings.hotkey.help')}</p>
+          <p role="status" className={hotkeyStatus === 'failed' ? 'error-text' : 'muted small'}>
+            {hotkeyStatus === 'active'
+              ? t('settings.hotkey.status.active', { hotkey: settings?.hotkey ?? '' })
+              : hotkeyStatus === 'failed'
+                ? t('settings.hotkey.status.failed')
+                : t('settings.hotkey.status.off')}
+          </p>
+        </fieldset>
+      </section>
+
       <section className="card" aria-labelledby={`${ids}-ks`}>
         <h3 id={`${ids}-ks`}>{t('settings.keystore')}</h3>
         <p>{t(keystoreText(keystore, os))}</p>
       </section>
+
+      <AuditCard />
 
       <section className="card" aria-labelledby={`${ids}-bin`}>
         <h3 id={`${ids}-bin`}>{t('settings.binaries')}</h3>
@@ -163,6 +350,67 @@ export function SettingsPage({ view, onView, keystore, status, os }: Props) {
           </>
         )}
       </section>
+    </section>
+  );
+}
+
+function AuditCard() {
+  const { t } = useI18n();
+  const id = useId();
+  const [audit, setAudit] = useState<AuditView | null>(null);
+
+  const load = useCallback(() => {
+    auditRecent(30)
+      .then(setAudit)
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  return (
+    <section className="card" aria-labelledby={`${id}-h`}>
+      <div className="page-header">
+        <h3 id={`${id}-h`}>{t('settings.audit')}</h3>
+        <button type="button" className="btn btn-small btn-ghost" onClick={load}>
+          {t('settings.audit.refresh')}
+        </button>
+      </div>
+      <p className="muted small">{t('settings.audit.intro')}</p>
+      {audit && !audit.enabled && <p className="error-text">{t('settings.audit.disabled')}</p>}
+      {audit?.enabled && !audit.stableIds && (
+        <p className="muted small">{t('settings.audit.unstable')}</p>
+      )}
+      {audit?.dir && <p className="muted small">{t('settings.audit.dir', { dir: audit.dir })}</p>}
+      {audit && audit.entries.length === 0 && audit.enabled && (
+        <p className="muted">{t('settings.audit.empty')}</p>
+      )}
+      {audit && audit.entries.length > 0 && (
+        <table className="table">
+          <thead>
+            <tr>
+              <th>{t('settings.audit.col_time')}</th>
+              <th>{t('settings.audit.col_event')}</th>
+              <th>{t('settings.audit.col_device')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {audit.entries.map((e, i) => (
+              <tr key={`${e.ts}-${String(i)}`}>
+                <td>
+                  <code>{e.ts.replace('T', ' ').replace('Z', '')}</code>
+                </td>
+                <td>{t(`audit.${e.event}`)}</td>
+                <td>
+                  {e.device ? <code>{e.device.slice(0, 8)}</code> : '–'}
+                  {e.model ? ` ${e.model}` : ''}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </section>
   );
 }

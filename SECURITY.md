@@ -154,7 +154,7 @@ vulnerability reporting“ in diesem Repository.
 - Strenge CSP: nur `'self'`, keine Inline-Skripte, keine Remote-Inhalte, `object-src 'none'`,
   `frame-ancestors 'none'`. Keine Remote-URLs in der App.
 - Minimale Capabilities (`src-tauri/capabilities/main.json`): nur Event-Listen. Keine fs-,
-  http-, shell- oder opener-Plugins.
+  http-, shell- oder opener-Plugins. Das Global-Shortcut-Plugin ist nur aus Rust nutzbar.
 - `freezePrototype` aktiv, `withGlobalTauri` aus, DevTools nur in Debug-Builds (Tauri-Feature
   `devtools` ist nicht aktiviert).
 - ESLint verbietet `eval`, `new Function` und `dangerouslySetInnerHTML`. Übersetzungen werden
@@ -191,21 +191,75 @@ vulnerability reporting“ in diesem Repository.
   WLAN-Seite sagen das dem Benutzer und nennen die Abhilfe. Der Keystore wird in einem
   eigenen Thread geöffnet, damit ein Entsperr-Dialog die App nicht blockiert.
 - Pairing-Codes werden nie gespeichert (Einmal-Codes).
-- Für das Audit-Log (Schritt f) wird beim ersten Start ein zufälliger 32-Byte-Schlüssel im
-  Keystore angelegt. Das Audit-Log enthält nur Ereignis, Zeitpunkt und eine pseudonyme Geräte-ID
+- Für das Audit-Log wird beim ersten Start ein zufälliger 32-Byte-Schlüssel im Keystore
+  angelegt (siehe unten). Das Audit-Log enthält nur Ereignis, Zeitpunkt und eine pseudonyme Geräte-ID
   (HMAC-SHA-256 der Seriennummer mit einem lokalen Schlüssel aus dem Keystore) plus Modell,
   keine IPs, keine Seriennummern, keine Inhalte. Rotation bei 1 MB, 5 Dateien.
 - Fehlermeldungen an die UI sind Fehlercodes mit übersetzten Texten; IPs, Seriennummern und
   Pairing-Codes werden darin maskiert.
 
-### Sitzungen (geplant, Schritt f)
+### Sitzungen und Zeitlimits (A1, A4)
 
-- Jede Sitzung wird explizit gestartet. Maximale Sitzungsdauer (Standard 60 min) mit
-  Rückfrage 2 min vor Ablauf; zusätzlich Trennen nach X Minuten ohne Spiegelung und ohne
-  Bedienung der App. Beim Beenden der App werden alle Kindprozesse beendet und
-  WLAN-Verbindungen getrennt. Danach Hinweis, Wireless Debugging am Handy abzuschalten.
-- Bewusst **kein** systemweiter Eingabe-Hook zur Inaktivitätserkennung im scrcpy-Fenster:
-  Das wäre funktional ein Keylogger.
+- **Jede Spiegelung ist zeitlich begrenzt** (Standard 60 Minuten, einstellbar 5 Minuten bis
+  8 Stunden; es gibt absichtlich kein „unbegrenzt“). Zwei Minuten vor Ablauf erscheint eine
+  Warnung mit „Verlängern“ (eine weitere volle Periode pro Klick, immer eine ausdrückliche
+  Handlung). Danach wird die Spiegelung beendet und ein WLAN-Gerät getrennt (`adb
+disconnect`).
+- **Trennen bei Inaktivität** (Standard 15 Minuten, 1 Minute bis 4 Stunden): Wird nichts
+  gespiegelt und das App-Fenster nicht benutzt, werden alle über die App aufgebauten
+  WLAN-Verbindungen getrennt. Als „Benutzung“ zählen nur Klicks, Tastendrücke, Scrollen und
+  Fokus **im App-Fenster**. Bewusst **kein** systemweiter Eingabe-Hook, auch nicht im
+  scrcpy-Fenster: Das wäre funktional ein Keylogger.
+- Die Logik (`domain/session_guard.rs`) ist reine Zeitlogik ohne Seiteneffekte und wird mit
+  injizierter Zeit getestet (Warnung genau einmal, Verlängern, mehrere Geräte, Leerlauf nur
+  mit WLAN-Gerät, Neustart des Leerlauf-Timers).
+- Beim Beenden der App werden alle Kindprozesse beendet und WLAN-Verbindungen getrennt.
+  Nach jedem automatischen oder manuellen Trennen erscheint der Hinweis, „Kabelloses
+  Debugging“ am Handy wieder abzuschalten.
+- Zeitlimits laufen auch, wenn das Fenster im Tray versteckt ist.
+
+### Audit-Log (A4)
+
+- Datei `audit.log` im Log-Ordner der App (Linux `~/.local/share/dev.screencopy.app/logs/`,
+  Windows `%LOCALAPPDATA%\dev.screencopy.app\logs\`), Rechte `0600`/`0700` unter Linux.
+  Rotation bei 1 MiB, höchstens 5 Dateien (`audit.log`, `.1` … `.4`).
+- Eine JSON-Zeile pro Ereignis: UTC-Zeit, Ereignisname, pseudonyme Geräte-ID, Modellname.
+  Ereignisse: App-Start/-Ende, Kopplung ok/fehlgeschlagen, Verbinden, Trennen,
+  Spiegelung Start/Stop/Fenster geschlossen/Gerät verloren/Fehler, Wiederverbindung,
+  Sitzungslimit, Verlängerung, Leerlauf-Trennung, fehlender Schlüsselbund,
+  Bestätigung/Widerruf von PATH-Programmen.
+- **Nie enthalten:** IP-Adressen, Ports, Seriennummern, Pairing-Codes, Namen, Bildschirm-
+  oder Handydaten. Der Modellname wird nur übernommen, wenn er aus `[A-Za-z0-9._-]` besteht.
+  Getestet: Seriennummer, IP und Port tauchen nicht in der Datei auf.
+- **Pseudonym:** erste 12 Byte von HMAC-SHA-256(Schlüssel, Geräteidentität). Der Schlüssel
+  (32 zufällige Byte) liegt im Keystore. Geräteidentität ist die Hardware-Seriennummer
+  (USB, oder WLAN-Gerät, das über die App gekoppelt wurde); nur bei einer manuellen
+  Verbindung per `IP:Port` ohne Kopplung ist es die Adresse, das Pseudonym ändert sich dann
+  mit der Adresse. Das ist der Preis dafür, Adressen nie zu protokollieren.
+  Ohne Keystore gilt ein Zufallsschlüssel nur bis zum Beenden der App (die UI weist darauf hin,
+  und es wird ein Eintrag „kein Schlüsselbund“ geschrieben). Wer die Datei liest, kann ohne
+  Schlüssel keine Seriennummer zurückrechnen.
+- Die Protokollansicht in den Einstellungen liest dieselbe Datei (letzte 30 Einträge; Zeilen
+  über 1 KB und ungültige Zeilen werden ignoriert).
+
+### Tray und globales Tastenkürzel (A3, A5)
+
+- Das Tray-Symbol (Status, Verbinden, Trennen, Fenster, Beenden) wird vollständig im Code
+  gezeichnet; es gibt keine Bilddateien und keine Netzwerkzugriffe. Aktionen aus Menü und
+  Tastenkürzel laufen über dieselben Funktionen wie die Oberfläche (gleiche Validierung,
+  gleiches Audit-Log, gleiche Zeitlimits). „Verbinden“ verbindet das zuletzt benutzte
+  WLAN-Gerät nur, wenn kein anderes Gerät bereit ist, und spiegelt nur bei genau einem
+  bereiten Gerät mit den zuletzt benutzten Optionen.
+- Das Schließen des Fensters beendet die App nicht, solange ein Tray-Symbol existiert
+  (einstellbar). Ohne Tray (z. B. fehlendes AppIndicator unter Linux) beendet es die App.
+- **Globales Tastenkürzel** über `tauri-plugin-global-shortcut`: standardmäßig aus. Die
+  Registrierung erfolgt nur aus Rust, das Fenster hat **keine** Berechtigung für die
+  JS-Befehle des Plugins (siehe `capabilities/main.json`). Erlaubt ist nur Strg/Alt/Super
+  (optional Shift) plus Buchstabe, Ziffer oder F1–F12, damit die App nie normale
+  Tasteneingaben abgreifen kann. Das Kürzel startet/stoppt nur die Spiegelung, nichts
+  anderes. Entprellung 0,8 s.
+- Neue Abhängigkeiten dieses Schritts: `tray-icon` (Tauri-Feature) mit `libloading` (Lizenz
+  ISC, permissiv; in `deny.toml` erlaubt) und das Global-Shortcut-Plugin.
 
 ## 5. Bekannte Restrisiken
 

@@ -5,13 +5,17 @@
 //! an invalid field falls back to its default instead of discarding the
 //! whole file, and the field name (never its value) is reported.
 
+use crate::domain::hotkey;
 use crate::domain::scrcpy_args::{InputMode, MirrorOptions};
+use crate::domain::session_guard::{
+    DEFAULT_IDLE_MINUTES, DEFAULT_SESSION_MINUTES, IDLE_MINUTES, SESSION_MINUTES,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 /// Current schema version. Bump it and append a step to [`MIGRATIONS`]
 /// whenever the format changes.
-pub const SETTINGS_VERSION: u32 = 1;
+pub const SETTINGS_VERSION: u32 = 2;
 
 /// Upper bound for the settings file; anything larger is treated as corrupt.
 pub const MAX_SETTINGS_BYTES: usize = 256 * 1024;
@@ -21,7 +25,21 @@ pub const MAX_PROFILE_NAME: usize = 40;
 /// `MIGRATIONS[i]` turns a version `i + 1` document into version `i + 2`.
 /// Each step works on raw JSON so old formats never need Rust types.
 type Migration = fn(Map<String, Value>) -> Map<String, Value>;
-const MIGRATIONS: &[Migration] = &[];
+const MIGRATIONS: &[Migration] = &[v1_to_v2];
+
+/// v2 added session limits, the global hotkey and the tray behaviour. Old
+/// files get the defaults explicitly, so a downgrade-then-upgrade cycle or a
+/// hand-edited file behaves the same as a fresh install.
+fn v1_to_v2(mut m: Map<String, Value>) -> Map<String, Value> {
+    m.entry("sessionLimitMinutes")
+        .or_insert(Value::from(DEFAULT_SESSION_MINUTES));
+    m.entry("idleMinutes")
+        .or_insert(Value::from(DEFAULT_IDLE_MINUTES));
+    m.entry("hotkey").or_insert(Value::Null);
+    m.entry("closeToTray").or_insert(Value::Bool(true));
+    m.insert("version".into(), Value::from(2));
+    m
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -122,6 +140,14 @@ pub struct Settings {
     pub last_options: MirrorOptions,
     pub profiles: Vec<CustomProfile>,
     pub path_binaries: Option<PathTrust>,
+    /// Maximum length of one mirroring session.
+    pub session_limit_minutes: u32,
+    /// Disconnect wireless devices after this long without mirroring or app use.
+    pub idle_minutes: u32,
+    /// Global start/stop shortcut, e.g. `Ctrl+Alt+M`; `None` = off.
+    pub hotkey: Option<String>,
+    /// Closing the window keeps the app running in the tray.
+    pub close_to_tray: bool,
 }
 
 impl Default for Settings {
@@ -133,6 +159,10 @@ impl Default for Settings {
             last_options: MirrorOptions::default(),
             profiles: Vec::new(),
             path_binaries: None,
+            session_limit_minutes: DEFAULT_SESSION_MINUTES,
+            idle_minutes: DEFAULT_IDLE_MINUTES,
+            hotkey: None,
+            close_to_tray: true,
         }
     }
 }
@@ -141,7 +171,7 @@ impl Default for Settings {
 pub enum LoadOutcome {
     /// Loaded; `invalid_fields` lists fields that were reset to defaults.
     Loaded {
-        settings: Settings,
+        settings: Box<Settings>,
         invalid_fields: Vec<String>,
         migrated_from: Option<u32>,
     },
@@ -167,6 +197,10 @@ pub fn clean_profile_name(name: &str) -> Option<String> {
         return None;
     }
     Some(name.to_owned())
+}
+
+fn in_range(v: u32, (lo, hi): (u32, u32)) -> bool {
+    (lo..=hi).contains(&v)
 }
 
 fn is_sha256_hex(s: &str) -> bool {
@@ -216,6 +250,17 @@ impl Settings {
                 return Err("pathBinaries");
             }
         }
+        if !in_range(self.session_limit_minutes, SESSION_MINUTES) {
+            return Err("sessionLimitMinutes");
+        }
+        if !in_range(self.idle_minutes, IDLE_MINUTES) {
+            return Err("idleMinutes");
+        }
+        if let Some(h) = &self.hotkey {
+            if hotkey::normalize(h).as_deref() != Some(h.as_str()) {
+                return Err("hotkey");
+            }
+        }
         Ok(())
     }
 }
@@ -248,7 +293,7 @@ fn load_with(text: &str, current: u32, migrations: &[Migration]) -> LoadOutcome 
     }
     let (settings, invalid_fields) = from_object(&obj);
     LoadOutcome::Loaded {
-        settings,
+        settings: Box::new(settings),
         invalid_fields,
         migrated_from,
     }
@@ -320,6 +365,29 @@ fn from_object(obj: &Map<String, Value>) -> (Settings, Vec<String>) {
             None => {}
         }
     }
+    if let Some(v) = field::<u32>(obj, "sessionLimitMinutes", &mut invalid) {
+        if in_range(v, SESSION_MINUTES) {
+            s.session_limit_minutes = v;
+        } else {
+            invalid.push("sessionLimitMinutes".into());
+        }
+    }
+    if let Some(v) = field::<u32>(obj, "idleMinutes", &mut invalid) {
+        if in_range(v, IDLE_MINUTES) {
+            s.idle_minutes = v;
+        } else {
+            invalid.push("idleMinutes".into());
+        }
+    }
+    if let Some(Some(h)) = field::<Option<String>>(obj, "hotkey", &mut invalid) {
+        match hotkey::normalize(&h) {
+            Some(n) => s.hotkey = Some(n),
+            None => invalid.push("hotkey".into()),
+        }
+    }
+    if let Some(b) = field::<bool>(obj, "closeToTray", &mut invalid) {
+        s.close_to_tray = b;
+    }
     invalid.dedup();
     (s, invalid)
 }
@@ -334,7 +402,7 @@ mod tests {
                 settings,
                 invalid_fields,
                 ..
-            } => (settings, invalid_fields),
+            } => (*settings, invalid_fields),
             other => panic!("unexpected {other:?}"),
         }
     }
@@ -477,6 +545,64 @@ mod tests {
                 other => panic!("unexpected {other:?}"),
             }
         }
+    }
+
+    #[test]
+    fn v1_files_are_migrated_with_defaults() {
+        let text = r#"{"version":1,"language":"en","activeProfile":"fast"}"#;
+        match load(text) {
+            LoadOutcome::Loaded {
+                settings,
+                invalid_fields,
+                migrated_from,
+            } => {
+                assert_eq!(migrated_from, Some(1));
+                assert!(invalid_fields.is_empty(), "{invalid_fields:?}");
+                assert_eq!(settings.version, SETTINGS_VERSION);
+                assert_eq!(settings.language, Some(Language::En));
+                assert_eq!(settings.session_limit_minutes, 60);
+                assert_eq!(settings.idle_minutes, 15);
+                assert_eq!(settings.hotkey, None);
+                assert!(settings.close_to_tray);
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+
+    #[test]
+    fn limits_and_hotkey_are_validated() {
+        let (s, invalid) = loaded(
+            r#"{"version":2,"sessionLimitMinutes":1,"idleMinutes":9999,
+                "hotkey":"M","closeToTray":"yes"}"#,
+        );
+        assert_eq!(s.session_limit_minutes, 60);
+        assert_eq!(s.idle_minutes, 15);
+        assert_eq!(s.hotkey, None);
+        assert!(s.close_to_tray);
+        for f in [
+            "sessionLimitMinutes",
+            "idleMinutes",
+            "hotkey",
+            "closeToTray",
+        ] {
+            assert!(invalid.iter().any(|x| x == f), "{f} in {invalid:?}");
+        }
+        // Valid values are kept; the hotkey is stored in canonical form.
+        let (s, invalid) = loaded(
+            r#"{"version":2,"sessionLimitMinutes":120,"idleMinutes":5,
+                "hotkey":"alt+ctrl+m","closeToTray":false}"#,
+        );
+        assert!(invalid.is_empty());
+        assert_eq!(s.session_limit_minutes, 120);
+        assert_eq!(s.idle_minutes, 5);
+        assert_eq!(s.hotkey.as_deref(), Some("Ctrl+Alt+M"));
+        assert!(!s.close_to_tray);
+        assert_eq!(s.validate(), Ok(()));
+        let bad = Settings {
+            hotkey: Some("alt+ctrl+m".into()),
+            ..Settings::default()
+        };
+        assert_eq!(bad.validate(), Err("hotkey"));
     }
 
     #[test]

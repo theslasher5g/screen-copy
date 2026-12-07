@@ -74,7 +74,7 @@ impl SettingsService {
                     migrated_from.map(|from| SettingsNotice::Migrated { from })
                 };
                 let rewrite = notice.is_some();
-                (settings, notice, true, rewrite)
+                (*settings, notice, true, rewrite)
             }
             Some(LoadOutcome::Corrupt) => {
                 let backed_up = file.quarantine();
@@ -223,6 +223,45 @@ impl SettingsService {
             if s.active_profile.as_deref() == Some(id) {
                 s.active_profile = None;
             }
+            Ok(())
+        })
+        .map(|(s, ())| s)
+    }
+
+    pub fn set_limits(
+        &self,
+        session_minutes: u32,
+        idle_minutes: u32,
+    ) -> Result<Settings, AppError> {
+        self.update(|s| {
+            s.session_limit_minutes = session_minutes;
+            s.idle_minutes = idle_minutes;
+            Ok(())
+        })
+        .map(|(s, ())| s)
+    }
+
+    /// `None` switches the hotkey off; otherwise the canonical form is stored.
+    pub fn set_hotkey(&self, hotkey: Option<&str>) -> Result<Settings, AppError> {
+        let normalized =
+            match hotkey {
+                Some(h) => Some(crate::domain::hotkey::normalize(h).ok_or_else(|| {
+                    AppError::InvalidInput {
+                        field: "hotkey".into(),
+                    }
+                })?),
+                None => None,
+            };
+        self.update(|s| {
+            s.hotkey = normalized;
+            Ok(())
+        })
+        .map(|(s, ())| s)
+    }
+
+    pub fn set_close_to_tray(&self, on: bool) -> Result<Settings, AppError> {
+        self.update(|s| {
+            s.close_to_tray = on;
             Ok(())
         })
         .map(|(s, ())| s)

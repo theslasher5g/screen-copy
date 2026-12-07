@@ -110,4 +110,35 @@ Konfigurationsordner: Linux `~/.config/dev.screencopy.app/`, Windows `%APPDATA%\
 | 5.18 | Nach 5.16 neu starten                                                                                     | Keine Rückfrage. Nach Update/Austausch der Datei: erneute Rückfrage mit Hinweis „unterscheiden sich …“   |
 | 5.19 | „Einstellungen“ → „Bestätigung widerrufen“, neu starten                                                   | Rückfrage erscheint wieder                                                                               |
 
-Weitere Abschnitte (Tray, Diagnose) folgen mit den jeweiligen Schritten.
+## 6. Tray, Tastenkürzel, Zeitlimits, Protokoll (Schritt f)
+
+Tipp zum Abkürzen der Wartezeiten: In „Einstellungen“ → „Sitzungen“ die Sitzungsdauer auf
+5 Minuten und die Inaktivität auf 1 Minute stellen.
+
+| #    | Schritt                                                                                  | Erwartung                                                                                                             |
+| ---- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| 6.1  | App starten                                                                              | Tray-Symbol (graues Handy mit grauem Punkt); Tooltip „nicht verbunden“                                                |
+| 6.2  | Handy per USB verbinden, Tray-Menü → „Verbinden und spiegeln“                            | Spiegelfenster öffnet sich, Punkt wird grün, Tooltip „spiegelt“                                                       |
+| 6.3  | Tray-Menü → „Trennen“                                                                    | Spiegelfenster schließt sich, Punkt wird grau (WLAN-Geräte werden zusätzlich getrennt)                                |
+| 6.4  | Fenster schließen (X)                                                                    | App läuft im Tray weiter; Linksklick auf Tray-Symbol (Windows) bzw. Menü „Fenster öffnen“ zeigt es wieder             |
+| 6.5  | „Einstellungen“ → „Beim Schließen im Tray weiterlaufen“ ausschalten, Fenster schließen   | App beendet sich; Spiegelfenster und adb-Prozesse sind weg                                                            |
+| 6.6  | Tray-Menü → „Beenden“                                                                    | App und scrcpy beenden sich                                                                                           |
+| 6.7  | Sprache auf English stellen                                                              | Tray-Menütexte und Tooltip sind englisch                                                                              |
+| 6.8  | „Tastenkürzel verwenden“ (Strg+Alt+M), Fenster in den Tray schieben, Kürzel drücken      | Spiegelung startet (bei genau einem bereiten Gerät); nochmal drücken stoppt sie; Doppelklick-Prellen wird ignoriert   |
+| 6.9  | Kürzel ohne Strg/Alt/Super (nur Shift + M)                                               | Wird nicht übernommen (kein Speichern, keine Registrierung)                                                           |
+| 6.10 | Ein vom System/anderer App belegtes Kürzel wählen (z. B. Strg+Alt+T unter Ubuntu)        | Rote Meldung „Konnte nicht registriert werden …“; Kürzel funktioniert nicht, App läuft normal                         |
+| 6.11 | Linux/Wayland: Kürzel aktivieren                                                         | Meldung „Konnte nicht registriert werden“ ist erwartet (Wayland erlaubt keine globalen Kürzel)                        |
+| 6.12 | Sitzungsdauer 5 Min., spiegeln, 3 Minuten warten                                         | Nach 3 Min. Warnung „Die Sitzung endet in 2 Min.“ mit „Verlängern“                                                    |
+| 6.13 | „Verlängern“ klicken                                                                     | Warnung verschwindet; Sitzung läuft 5 weitere Minuten                                                                 |
+| 6.14 | Spiegelung bis zum Ablauf laufen lassen (nicht verlängern)                               | Spiegelfenster schließt sich, WLAN-Gerät wird getrennt, Meldung mit Hinweis „Kabelloses Debugging ausschalten“        |
+| 6.15 | WLAN-Gerät verbinden, Inaktivität 1 Min., App-Fenster nicht anfassen, nichts spiegeln    | Nach ca. 1 Min. wird getrennt, Meldung „Wegen Inaktivität … getrennt“                                                 |
+| 6.16 | Wie 6.15, aber alle 30 s im App-Fenster klicken                                          | Es wird **nicht** getrennt                                                                                            |
+| 6.17 | Wie 6.15 mit Spiegelung läuft                                                            | Kein Leerlauf-Trennen; erst das Sitzungslimit greift                                                                  |
+| 6.18 | „Einstellungen“ → „Protokoll“                                                            | Einträge wie „App gestartet“, „Verbunden (WLAN)“, „Spiegelung gestartet“ …, Kennung 8 Zeichen, **keine IP/Seriennr.** |
+| 6.19 | `audit.log` im Log-Ordner öffnen, nach Teilen der IP und Seriennummer suchen (`grep -c`) | 0 Treffer                                                                                                             |
+| 6.20 | Linux: `ls -l` auf Ordner und Datei                                                      | `drwx------` bzw. `-rw-------`                                                                                        |
+| 6.21 | Rotation: `truncate -s 1M audit.log`, App eine Aktion ausführen lassen                   | `audit.log.1` entsteht; nie mehr als 5 Dateien                                                                        |
+| 6.22 | Gleiches Handy, App neu starten, wieder verbinden                                        | Gleiche Geräte-Kennung wie zuvor (mit Schlüsselbund)                                                                  |
+| 6.23 | Alte `settings.json` (Version 1) hinlegen, starten                                       | Hinweis „aus älterem Format übernommen“; Datei hat danach `"version": 2` und Standardwerte 60/15 Min.                 |
+
+Weitere Abschnitte (Diagnose, Hilfe) folgen mit Schritt g.

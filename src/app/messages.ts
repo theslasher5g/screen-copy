@@ -124,6 +124,12 @@ function fieldMessage(t: T, field: string): string {
       return t('error.field.port');
     case 'pairingCode':
       return t('error.field.pairing_code');
+    case 'hotkey':
+      return t('error.field.hotkey');
+    case 'sessionLimitMinutes':
+      return t('error.field.session_limit');
+    case 'idleMinutes':
+      return t('error.field.idle');
     case 'profileName':
       return t('error.field.profile_name');
     case 'profiles':

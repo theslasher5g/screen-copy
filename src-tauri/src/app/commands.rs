@@ -2,15 +2,20 @@
 //! referenced by opaque ids only, network inputs and options are validated
 //! with fixed rules, and secrets (pairing code) are wiped after use.
 
-use super::poller::{emit_mirror_event, emit_sessions, session_views, SessionView};
-use super::state::{AppState, Backend, BackendStatus, BinarySource, KeystoreStatus, Services};
+use super::actions;
+use super::poller::{session_views, SessionView};
+use super::state::{
+    AppState, Backend, BackendStatus, BinarySource, HotkeyStatus, KeystoreStatus, Services, UiLang,
+};
 use crate::domain::adb_wifi::MdnsKind;
 use crate::domain::errors::AppError;
 use crate::domain::scrcpy_args::MirrorOptions;
+use crate::domain::session_guard::{IDLE_MINUTES, SESSION_MINUTES};
 use crate::domain::settings::{
     is_valid_profile_id, BuiltinProfile, CustomProfile, Language, Settings,
 };
 use crate::domain::validate::{HostIp, HostPort, PairingCode, Port, ValidationError};
+use crate::infra::audit::{Entry as AuditEntry, Event};
 use crate::infra::path_binaries;
 use crate::service::devices::DeviceView;
 use crate::service::recent::RecentView;
@@ -19,7 +24,7 @@ use crate::service::wifi::{ConnectTarget, DiscoveredView, WifiTarget};
 use serde::Serialize;
 use std::sync::Arc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, State};
 use zeroize::Zeroizing;
 
@@ -119,10 +124,9 @@ pub async fn start_mirror(
     check_id(&device_id, "deviceId")?;
     let s = services(&state)?;
     let device = s.devices.resolve(&device_id)?;
-    let conn = s.conn.clone();
+    let st = state.inner().clone();
     let opts = options.clone();
-    blocking(move || conn.start(&device, &opts)).await?;
-    emit_sessions(&app, &s.devices, &s.conn);
+    blocking(move || actions::start_mirror(&app, &st, &s, &device, &opts)).await?;
     // Remember what was used. Mirroring already runs, so a failure to save
     // is not an error for this call.
     let settings = state.settings.clone();
@@ -140,11 +144,8 @@ pub async fn stop_mirror(
     check_id(&device_id, "deviceId")?;
     let s = services(&state)?;
     let device = s.devices.resolve(&device_id)?;
-    let conn = s.conn.clone();
-    let event = blocking(move || conn.stop(&device.serial)).await?;
-    emit_mirror_event(&app, &s.devices, &event);
-    emit_sessions(&app, &s.devices, &s.conn);
-    Ok(())
+    let st = state.inner().clone();
+    blocking(move || actions::stop_mirror(&app, &st, &s, &device.serial)).await
 }
 
 #[tauri::command]
@@ -168,6 +169,7 @@ pub struct PairResult {
 /// Pairs, then tries to find the connect service via mDNS (up to ~6 s) and
 /// connects to it.
 fn pair_and_connect(
+    state: &AppState,
     s: &Services,
     target: HostPort,
     code: &PairingCode,
@@ -176,6 +178,14 @@ fn pair_and_connect(
     s.conn.begin_pairing(&key);
     let res = s.wifi.pair(target, code);
     s.conn.finish_pairing(&key, res.is_ok());
+    state.audit.record(
+        if res.is_ok() {
+            Event::PairOk
+        } else {
+            Event::PairFailed
+        },
+        None,
+    );
     let guid = res?;
 
     let known = WifiTarget {
@@ -188,7 +198,7 @@ fn pair_and_connect(
                 target: ConnectTarget::Addr(hp),
                 guid: known.guid.clone(),
             };
-            connect_target(s, &wt)?;
+            connect_target(state, s, &wt)?;
             return Ok(PairResult { connected: true });
         }
         thread::sleep(Duration::from_secs(1));
@@ -196,17 +206,44 @@ fn pair_and_connect(
     Ok(PairResult { connected: false })
 }
 
-fn connect_target(s: &Services, wt: &WifiTarget) -> Result<(), AppError> {
+fn connect_target(state: &AppState, s: &Services, wt: &WifiTarget) -> Result<(), AppError> {
     let serial = wt.target.serial();
     s.conn.begin_connect(&serial);
     let res = s.wifi.connect(&wt.target);
     s.conn.finish_connect(wt, res.is_ok());
+    if res.is_err() {
+        state.audit.record(Event::ConnectFailed, None);
+    }
     res?;
     s.recent.remember(wt.clone(), None);
     // Let the device list pick it up immediately.
     let _ = s.devices.refresh();
     s.conn.on_devices(&s.devices.current());
+    actions::audit_device(state, s, Event::Connected, &serial);
     Ok(())
+}
+
+/// Reconnects a remembered device: prefers the current mDNS address (the
+/// port changes whenever wireless debugging is toggled), falls back to the
+/// last known one.
+pub(super) fn connect_recent_blocking(
+    state: &AppState,
+    s: &Services,
+    recent_id: &str,
+) -> Result<(), AppError> {
+    let known = s.recent.get(recent_id).ok_or(AppError::UnknownDevice)?;
+    let target = s
+        .wifi
+        .find_connect_service(&known)
+        .map_or_else(|| known.target.clone(), ConnectTarget::Addr);
+    connect_target(
+        state,
+        s,
+        &WifiTarget {
+            target,
+            guid: known.guid.clone(),
+        },
+    )
 }
 
 #[tauri::command]
@@ -221,7 +258,8 @@ pub async fn pair_device(
     let code = PairingCode::parse(&code).map_err(|e| invalid(&e))?;
     let target = host_port(&host, port)?;
     let s = services(&state)?;
-    blocking(move || pair_and_connect(&s, target, &code)).await
+    let st = state.inner().clone();
+    blocking(move || pair_and_connect(&st, &s, target, &code)).await
 }
 
 #[tauri::command]
@@ -239,7 +277,8 @@ pub async fn pair_discovered(
         .discovered(&service_id)
         .filter(|x| x.kind == MdnsKind::Pairing)
         .ok_or(AppError::UnknownDevice)?;
-    blocking(move || pair_and_connect(&s, svc.target, &code)).await
+    let st = state.inner().clone();
+    blocking(move || pair_and_connect(&st, &s, svc.target, &code)).await
 }
 
 #[tauri::command]
@@ -250,8 +289,10 @@ pub async fn connect_device(
 ) -> Result<(), AppError> {
     let target = host_port(&host, port)?;
     let s = services(&state)?;
+    let st = state.inner().clone();
     blocking(move || {
         connect_target(
+            &st,
             &s,
             &WifiTarget {
                 target: ConnectTarget::Addr(target),
@@ -274,8 +315,10 @@ pub async fn connect_discovered(
         .discovered(&service_id)
         .filter(|x| x.kind == MdnsKind::Connect)
         .ok_or(AppError::UnknownDevice)?;
+    let st = state.inner().clone();
     blocking(move || {
         connect_target(
+            &st,
             &s,
             &WifiTarget {
                 target: ConnectTarget::Addr(svc.target),
@@ -303,16 +346,9 @@ pub async fn disconnect_device(
     check_id(&device_id, "deviceId")?;
     let s = services(&state)?;
     let device = s.devices.resolve(&device_id)?;
-    let s2 = s.clone();
-    blocking(move || {
-        s2.wifi.disconnect(&device.serial)?;
-        s2.conn.disconnect(&device.serial);
-        let _ = s2.devices.refresh();
-        Ok(())
-    })
-    .await?;
-    emit_sessions(&app, &s.devices, &s.conn);
-    Ok(())
+    let st = state.inner().clone();
+    blocking(move || actions::disconnect_wifi(&app, &st, &s, &device.serial, Event::Disconnected))
+        .await
 }
 
 #[tauri::command]
@@ -330,23 +366,8 @@ pub async fn connect_recent(
 ) -> Result<(), AppError> {
     check_id(&recent_id, "recentId")?;
     let s = services(&state)?;
-    let known = s.recent.get(&recent_id).ok_or(AppError::UnknownDevice)?;
-    blocking(move || {
-        // Prefer the current address from mDNS (the port changes whenever
-        // wireless debugging is toggled), fall back to the last one.
-        let target = s
-            .wifi
-            .find_connect_service(&known)
-            .map_or_else(|| known.target.clone(), ConnectTarget::Addr);
-        connect_target(
-            &s,
-            &WifiTarget {
-                target,
-                guid: known.guid.clone(),
-            },
-        )
-    })
-    .await
+    let st = state.inner().clone();
+    blocking(move || connect_recent_blocking(&st, &s, &recent_id)).await
 }
 
 #[tauri::command]
@@ -529,6 +550,7 @@ pub async fn confirm_path_binaries(
         // Saving may fail (read-only config): then the trust holds for
         // this session only.
         let _ = st.settings.set_path_trust(Some(c.trust()));
+        st.audit.record(Event::PathBinariesTrusted, None);
         Ok(set)
     })
     .await;
@@ -553,7 +575,146 @@ pub async fn revoke_path_binaries(
 ) -> Result<SettingsView, AppError> {
     let svc = state.settings.clone();
     let s = blocking(move || svc.set_path_trust(None)).await?;
+    state.audit.record(Event::PathBinariesRevoked, None);
     Ok(settings_view(&state, s))
+}
+
+// ----- Sessions, hotkey, tray, audit log ---------------------------------
+
+/// The app window was used (pointer, keyboard, focus). Postpones the idle
+/// disconnect. The window throttles these calls.
+#[tauri::command]
+pub fn touch_activity(state: State<'_, Arc<AppState>>) {
+    if let Ok(mut g) = state.guard.lock() {
+        g.activity(Instant::now());
+    }
+}
+
+/// Extends a running session by one full session period.
+#[tauri::command]
+pub async fn extend_session(
+    state: State<'_, Arc<AppState>>,
+    device_id: String,
+) -> Result<(), AppError> {
+    check_id(&device_id, "deviceId")?;
+    let s = services(&state)?;
+    let device = s.devices.resolve(&device_id)?;
+    let st = state.inner().clone();
+    blocking(move || {
+        let extended = st.guard.lock().map_err(|_| AppError::Internal)?.extend(
+            &device.serial,
+            Instant::now(),
+            &st.limits(),
+        );
+        if !extended {
+            return Err(AppError::MirrorNotRunning);
+        }
+        actions::audit_device(&st, &s, Event::SessionExtended, &device.serial);
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn set_limits(
+    state: State<'_, Arc<AppState>>,
+    session_minutes: u32,
+    idle_minutes: u32,
+) -> Result<SettingsView, AppError> {
+    let svc = state.settings.clone();
+    let s = blocking(move || svc.set_limits(session_minutes, idle_minutes)).await?;
+    Ok(settings_view(&state, s))
+}
+
+#[tauri::command]
+pub async fn set_close_to_tray(
+    state: State<'_, Arc<AppState>>,
+    enabled: bool,
+) -> Result<SettingsView, AppError> {
+    let svc = state.settings.clone();
+    let s = blocking(move || svc.set_close_to_tray(enabled)).await?;
+    Ok(settings_view(&state, s))
+}
+
+/// Sets or clears the global hotkey. The setting is saved even if the
+/// shortcut cannot be registered right now (the status tells the UI).
+#[tauri::command]
+pub async fn set_hotkey(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    hotkey: Option<String>,
+) -> Result<HotkeyResult, AppError> {
+    let svc = state.settings.clone();
+    let s = blocking(move || svc.set_hotkey(hotkey.as_deref())).await?;
+    let status = super::hotkey::apply(&app, state.inner(), s.hotkey.as_deref());
+    Ok(HotkeyResult {
+        view: settings_view(&state, s),
+        status,
+    })
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HotkeyResult {
+    view: SettingsView,
+    status: HotkeyStatus,
+}
+
+#[tauri::command]
+pub fn hotkey_status(state: State<'_, Arc<AppState>>) -> HotkeyStatus {
+    state.hotkey_status()
+}
+
+/// Language of the UI, for the tray menu. Not persisted (the settings hold
+/// the user's choice).
+#[tauri::command]
+pub fn set_ui_language(app: AppHandle, state: State<'_, Arc<AppState>>, language: UiLang) {
+    if let Ok(mut l) = state.ui_lang.write() {
+        *l = language;
+    }
+    super::tray::refresh(&app, state.inner());
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditView {
+    entries: Vec<AuditEntry>,
+    /// False if the log cannot be written (no log folder).
+    enabled: bool,
+    /// Folder containing `audit.log`, shown so the user can find it.
+    dir: Option<String>,
+    /// Pseudonyms are only comparable between runs with a keystore.
+    stable_ids: bool,
+    session_limits: SessionLimits,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionLimits {
+    session_minutes: (u32, u32),
+    idle_minutes: (u32, u32),
+}
+
+#[tauri::command]
+pub async fn audit_recent(
+    state: State<'_, Arc<AppState>>,
+    limit: Option<u32>,
+) -> Result<AuditView, AppError> {
+    let limit = limit.unwrap_or(30).min(200) as usize;
+    let st = state.inner().clone();
+    blocking(move || {
+        Ok(AuditView {
+            entries: st.audit.recent(limit),
+            enabled: st.audit.dir().is_some(),
+            dir: st.audit.dir().map(|d| d.to_string_lossy().into_owned()),
+            stable_ids: st.keystore_status() == KeystoreStatus::Available,
+            session_limits: SessionLimits {
+                session_minutes: SESSION_MINUTES,
+                idle_minutes: IDLE_MINUTES,
+            },
+        })
+    })
+    .await
 }
 
 #[cfg(test)]

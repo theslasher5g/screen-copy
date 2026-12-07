@@ -86,6 +86,54 @@ export interface Settings {
     adb: { path: string; sha256: string };
     scrcpy: { path: string; sha256: string };
   } | null;
+  sessionLimitMinutes: number;
+  idleMinutes: number;
+  hotkey: string | null;
+  closeToTray: boolean;
+}
+
+export type HotkeyStatus = 'off' | 'active' | 'failed';
+
+export type SessionNotice =
+  | { kind: 'warning'; deviceId: string; secondsLeft: number }
+  | { kind: 'limit_reached'; deviceId: string }
+  | { kind: 'idle_disconnected' };
+
+export type AuditEvent =
+  | 'app_start'
+  | 'app_exit'
+  | 'pair_ok'
+  | 'pair_failed'
+  | 'connected'
+  | 'connect_failed'
+  | 'disconnected'
+  | 'mirror_start'
+  | 'mirror_stop'
+  | 'mirror_window_closed'
+  | 'device_lost'
+  | 'mirror_failed'
+  | 'reconnect_ok'
+  | 'reconnect_gave_up'
+  | 'session_limit'
+  | 'session_extended'
+  | 'idle_disconnect'
+  | 'keystore_unavailable'
+  | 'path_binaries_trusted'
+  | 'path_binaries_revoked';
+
+export interface AuditEntry {
+  ts: string;
+  event: AuditEvent;
+  device?: string;
+  model?: string;
+}
+
+export interface AuditView {
+  entries: AuditEntry[];
+  enabled: boolean;
+  dir: string | null;
+  stableIds: boolean;
+  sessionLimits: { sessionMinutes: [number, number]; idleMinutes: [number, number] };
 }
 
 export type SettingsNotice =
@@ -354,4 +402,52 @@ export function confirmPathBinaries(adbSha256: string, scrcpySha256: string): Pr
 
 export function revokePathBinaries(): Promise<SettingsView> {
   return invoke<SettingsView>('revoke_path_binaries');
+}
+
+// Sessions, hotkey, tray, audit log.
+export function touchActivity(): Promise<void> {
+  return invoke('touch_activity');
+}
+
+export function extendSession(deviceId: string): Promise<void> {
+  return invoke('extend_session', { deviceId });
+}
+
+export function setLimits(sessionMinutes: number, idleMinutes: number): Promise<SettingsView> {
+  return invoke<SettingsView>('set_limits', { sessionMinutes, idleMinutes });
+}
+
+export function setCloseToTray(enabled: boolean): Promise<SettingsView> {
+  return invoke<SettingsView>('set_close_to_tray', { enabled });
+}
+
+export function setHotkey(
+  hotkey: string | null,
+): Promise<{ view: SettingsView; status: HotkeyStatus }> {
+  return invoke('set_hotkey', { hotkey });
+}
+
+export function getHotkeyStatus(): Promise<HotkeyStatus> {
+  return invoke<HotkeyStatus>('hotkey_status');
+}
+
+export function onHotkeyStatus(cb: (s: HotkeyStatus) => void): Promise<UnlistenFn> {
+  return listen<HotkeyStatus>('hotkey-status', (e) => {
+    cb(e.payload);
+  });
+}
+
+export function onSessionNotice(cb: (n: SessionNotice) => void): Promise<UnlistenFn> {
+  return listen<SessionNotice>('session-notice', (e) => {
+    cb(e.payload);
+  });
+}
+
+/** Tells the backend which language the UI shows (for the tray menu). */
+export function setUiLanguage(language: Language): Promise<void> {
+  return invoke('set_ui_language', { language });
+}
+
+export function auditRecent(limit?: number): Promise<AuditView> {
+  return invoke<AuditView>('audit_recent', { limit });
 }

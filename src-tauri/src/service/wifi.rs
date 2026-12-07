@@ -217,7 +217,8 @@ impl WifiService {
 }
 
 /// "adb-SERIAL-suffix" -> "SERIAL"
-fn guid_device(guid: &str) -> &str {
+/// Hardware serial part of an mDNS instance name (`adb-SERIAL-suffix`).
+pub fn guid_device(guid: &str) -> &str {
     let rest = guid.strip_prefix("adb-").unwrap_or(guid);
     rest.rfind('-').map_or(rest, |i| &rest[..i])
 }

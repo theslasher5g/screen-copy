@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  extendSession,
   getAppInfo,
+  getHotkeyStatus,
   getKeystoreStatus,
   getSettings,
   getBackendStatus,
@@ -8,19 +10,25 @@ import {
   listDevices,
   onBackendStatus,
   onDevicesChanged,
+  onHotkeyStatus,
   onKeystoreStatus,
+  onSessionNotice,
   onMirrorEnded,
   onReconnect,
   onSessionsChanged,
   setLanguage,
+  setUiLanguage,
+  touchActivity,
   type AppError,
   type BackendStatus,
   type DeviceView,
+  type HotkeyStatus,
   type KeystoreStatus,
   type MirrorEndedEvent,
   type ReconnectEvent,
   type MirrorOptions,
   type Os,
+  type SessionNotice,
   type SessionView,
   type SettingsView,
 } from '../api/backend';
@@ -64,6 +72,8 @@ export function App() {
   const [reconnect, setReconnect] = useState<ReconnectEvent | null>(null);
   const [profile, setProfile] = useState<string | null>(null);
   const [keystore, setKeystore] = useState<KeystoreStatus>('checking');
+  const [hotkeyStatus, setHotkeyStatus] = useState<HotkeyStatus>('off');
+  const [notice, setNotice] = useState<SessionNotice | null>(null);
 
   // Applies settings from the backend (initial load or after a change).
   const applyView = useCallback((v: SettingsView) => {
@@ -89,7 +99,30 @@ export function App() {
 
   useEffect(() => {
     document.documentElement.lang = lang;
+    // The tray menu is built by the backend in the language shown here.
+    setUiLanguage(lang).catch(() => undefined);
   }, [lang]);
+
+  // Reports app use so the idle timer does not disconnect while the user is
+  // here. Only events inside this window; no system-wide input hook.
+  useEffect(() => {
+    let last = 0;
+    const report = () => {
+      const now = Date.now();
+      if (now - last < 5000) return;
+      last = now;
+      touchActivity().catch(() => undefined);
+    };
+    const events = ['pointerdown', 'keydown', 'wheel', 'focus'] as const;
+    events.forEach((e) => {
+      window.addEventListener(e, report, { passive: true });
+    });
+    return () => {
+      events.forEach((e) => {
+        window.removeEventListener(e, report);
+      });
+    };
+  }, []);
 
   useEffect(() => {
     let disposed = false;
@@ -114,6 +147,8 @@ export function App() {
     keep(onMirrorEnded(setEnded));
     keep(onReconnect(setReconnect));
     keep(onKeystoreStatus(setKeystore));
+    keep(onHotkeyStatus(setHotkeyStatus));
+    keep(onSessionNotice(setNotice));
 
     getAppInfo()
       .then((info) => {
@@ -139,6 +174,9 @@ export function App() {
       .catch(() => undefined);
     getKeystoreStatus()
       .then(setKeystore)
+      .catch(() => undefined);
+    getHotkeyStatus()
+      .then(setHotkeyStatus)
       .catch(() => undefined);
 
     return () => {
@@ -227,6 +265,8 @@ export function App() {
               keystore={keystore}
               status={status}
               os={os}
+              hotkeyStatus={hotkeyStatus}
+              onHotkeyStatus={setHotkeyStatus}
             />
           ) : (
             <section>
@@ -236,44 +276,92 @@ export function App() {
           )}
         </main>
       </div>
-      {reconnect && !ended && (
-        <div
-          className={`toast ${reconnect.kind === 'exhausted' ? 'toast-danger' : ''}`}
-          role={reconnect.kind === 'exhausted' ? 'alert' : 'status'}
-        >
-          {reconnect.kind === 'retrying'
-            ? t('reconnect.retrying', { attempt: reconnect.nextAttempt })
-            : reconnect.kind === 'reconnected'
-              ? t('reconnect.ok')
-              : t('reconnect.exhausted')}
-          <button
-            type="button"
-            className="btn btn-small"
-            onClick={() => {
-              setReconnect(null);
-            }}
+      <div className="toasts">
+        {notice && (
+          <div
+            className={`toast ${notice.kind === 'warning' ? '' : 'toast-danger'}`}
+            role={notice.kind === 'warning' ? 'alert' : 'status'}
           >
-            OK
-          </button>
-        </div>
-      )}
-      {ended && (
-        <div
-          className={`toast ${ended.end.reason === 'failed' ? 'toast-danger' : ''}`}
-          role={ended.end.reason === 'failed' ? 'alert' : 'status'}
-        >
-          {mirrorEndMessage(t, ended.end)}
-          <button
-            type="button"
-            className="btn btn-small"
-            onClick={() => {
-              setEnded(null);
-            }}
+            <span>
+              {notice.kind === 'warning'
+                ? t('session.warning', { minutes: Math.max(1, Math.ceil(notice.secondsLeft / 60)) })
+                : notice.kind === 'limit_reached'
+                  ? t('session.limit_reached')
+                  : t('session.idle')}
+            </span>
+            <span className="toast-actions">
+              {notice.kind === 'warning' && (
+                <button
+                  type="button"
+                  className="btn btn-small"
+                  onClick={() => {
+                    extendSession(notice.deviceId)
+                      .catch(() => undefined)
+                      .finally(() => {
+                        setNotice(null);
+                      });
+                  }}
+                >
+                  {t('session.extend')}
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn btn-small"
+                onClick={() => {
+                  setNotice(null);
+                }}
+              >
+                {t('toast.close')}
+              </button>
+            </span>
+          </div>
+        )}
+        {reconnect && !ended && (
+          <div
+            className={`toast ${reconnect.kind === 'exhausted' ? 'toast-danger' : ''}`}
+            role={reconnect.kind === 'exhausted' ? 'alert' : 'status'}
           >
-            OK
-          </button>
-        </div>
-      )}
+            <span>
+              {reconnect.kind === 'retrying'
+                ? t('reconnect.retrying', { attempt: reconnect.nextAttempt })
+                : reconnect.kind === 'reconnected'
+                  ? t('reconnect.ok')
+                  : t('reconnect.exhausted')}
+            </span>
+            <span className="toast-actions">
+              <button
+                type="button"
+                className="btn btn-small"
+                onClick={() => {
+                  setReconnect(null);
+                }}
+              >
+                {t('toast.close')}
+              </button>
+            </span>
+          </div>
+        )}
+        {ended && (
+          <div
+            className={`toast ${ended.end.reason === 'failed' ? 'toast-danger' : ''}`}
+            role={ended.end.reason === 'failed' ? 'alert' : 'status'}
+          >
+            <span>{mirrorEndMessage(t, ended.end)}</span>
+            <span className="toast-actions">
+              <button
+                type="button"
+                className="btn btn-small"
+                onClick={() => {
+                  setEnded(null);
+                }}
+              >
+                {t('toast.close')}
+              </button>
+            </span>
+          </div>
+        )}
+      </div>
     </I18nContext.Provider>
   );
 }
