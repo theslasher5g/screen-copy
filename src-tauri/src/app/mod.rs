@@ -5,13 +5,14 @@ mod commands;
 mod poller;
 mod state;
 
+use crate::infra::settings_file::SettingsFile;
+use crate::service::settings::SettingsService;
 use state::AppState;
 use std::sync::Arc;
 use tauri::{Manager, RunEvent};
 
 pub fn run() {
     let app = tauri::Builder::default()
-        .manage(Arc::new(AppState::default()))
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
             commands::backend_status,
@@ -30,9 +31,25 @@ pub fn run() {
             commands::recent_devices,
             commands::connect_recent,
             commands::forget_recent,
+            commands::get_settings,
+            commands::set_language,
+            commands::set_mirror_selection,
+            commands::save_profile,
+            commands::delete_profile,
+            commands::keystore_status,
+            commands::confirm_path_binaries,
+            commands::revoke_path_binaries,
         ])
         .setup(|app| {
-            let state = app.state::<Arc<AppState>>().inner().clone();
+            // Settings are read synchronously (small local file) so the UI
+            // starts with the right language and options.
+            let file = app
+                .path()
+                .app_config_dir()
+                .ok()
+                .map(|dir| SettingsFile::new(&dir));
+            let state = Arc::new(AppState::new(SettingsService::open(file)));
+            app.manage(state.clone());
             poller::start(app.handle().clone(), state);
             Ok(())
         })
@@ -48,7 +65,9 @@ pub fn run() {
 
     app.run(|handle, event| {
         if let RunEvent::Exit = event {
-            handle.state::<Arc<AppState>>().shutdown();
+            if let Some(state) = handle.try_state::<Arc<AppState>>() {
+                state.shutdown();
+            }
         }
     });
 }

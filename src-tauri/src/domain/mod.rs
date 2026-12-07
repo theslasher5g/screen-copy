@@ -8,4 +8,5 @@ pub mod errors;
 pub mod redact;
 pub mod scrcpy_args;
 pub mod scrcpy_output;
+pub mod settings;
 pub mod validate;

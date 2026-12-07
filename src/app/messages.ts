@@ -33,6 +33,18 @@ export function errorMessage(t: T, err: AppError): string {
       return t(`error.connect_failed.${err.kind}`);
     case 'not_wireless':
       return t('error.not_wireless');
+    case 'settings_not_saved':
+      return t('error.settings_not_saved');
+    case 'path_binary_changed':
+      return t('error.path_binary_changed');
+    case 'path_binary_too_old':
+      return t('error.path_binary_too_old', {
+        program: err.program,
+        found: err.found,
+        required: err.required,
+      });
+    case 'nothing_to_confirm':
+      return t('error.nothing_to_confirm');
     case 'internal':
       return t('error.internal');
   }
@@ -52,6 +64,12 @@ export function binaryErrorMessage(t: T, err: BinaryError): string {
       return t('binaries.hash_mismatch', { file: err.file });
     case 'io':
       return t('binaries.io', { file: err.file });
+    case 'path_too_old':
+      return t('error.path_binary_too_old', {
+        program: err.program,
+        found: err.found,
+        required: err.required,
+      });
   }
 }
 
@@ -106,6 +124,10 @@ function fieldMessage(t: T, field: string): string {
       return t('error.field.port');
     case 'pairingCode':
       return t('error.field.pairing_code');
+    case 'profileName':
+      return t('error.field.profile_name');
+    case 'profiles':
+      return t('error.field.profiles');
     default:
       return t('error.invalid_input');
   }

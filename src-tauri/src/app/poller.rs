@@ -1,6 +1,8 @@
 //! Background startup, device polling, scrcpy supervision and reconnects.
 //!
-//! 1. Verify the bundled binaries (SHA-256) – on every start.
+//! 1. Verify the bundled binaries (SHA-256) – on every start. Without
+//!    bundled binaries, adb/scrcpy from `PATH` are offered for explicit
+//!    confirmation (never executed before that).
 //! 2. Start the adb server on localhost.
 //! 3. Supervisor: every 250 ms check scrcpy processes; every 2 s poll
 //!    `adb devices -l`.
@@ -8,13 +10,16 @@
 //!    max. 5) on its own thread so a slow `adb connect` never blocks
 //!    process supervision.
 
-use super::state::{AppState, Backend, Services};
-use crate::domain::adb_parser::ConnectionKind;
+use super::state::{AppState, Backend, BinarySource, KeystoreStatus, Services};
+use crate::domain::adb_parser::{parse_adb_version, ConnectionKind};
 use crate::domain::connection_fsm::ConnState;
 use crate::domain::errors::AppError;
 use crate::domain::scrcpy_output::MirrorEnd;
 use crate::exec::real::RealRunner;
-use crate::infra::binaries;
+use crate::exec::{args, ProcessRunner, Program};
+use crate::infra::binaries::{self, BinaryError, BinarySet};
+use crate::infra::keystore::{self, AUDIT_KEY};
+use crate::infra::path_binaries::{self, PathCandidate, VersionProblem};
 use crate::service::connection::{ConnectionService, MirrorEvent, ReconnectNotice};
 use crate::service::devices::{DeviceService, DeviceView};
 use crate::service::recent::RecentDevices;
@@ -89,11 +94,68 @@ pub fn emit_mirror_event(app: &AppHandle, devices: &DeviceService, ev: &MirrorEv
 }
 
 pub fn start(app: AppHandle, state: Arc<AppState>) {
+    {
+        let (app, state) = (app.clone(), state.clone());
+        let spawned = thread::Builder::new()
+            .name("keystore".into())
+            .spawn(move || open_keystore(&app, &state));
+        if spawned.is_err() {
+            eprintln!("error: could not start keystore thread");
+        }
+    }
     let spawned = thread::Builder::new()
         .name("supervisor".into())
-        .spawn(move || run(&app, &state));
+        .spawn(move || {
+            if let Some((set, source)) = resolve_binaries(&app, &state) {
+                run(&app, &state, set, source);
+            } else {
+                let _ = app.emit("backend-status", state.status());
+            }
+        });
     if spawned.is_err() {
         eprintln!("error: could not start supervisor thread");
+    }
+}
+
+/// Starts the services with binaries the user just confirmed.
+pub fn start_with(app: AppHandle, state: Arc<AppState>, set: BinarySet, source: BinarySource) {
+    let spawned = thread::Builder::new()
+        .name("supervisor".into())
+        .spawn(move || run(&app, &state, set, source));
+    if spawned.is_err() {
+        eprintln!("error: could not start supervisor thread");
+    }
+}
+
+/// Connects the OS keystore (may block on a desktop unlock prompt, so it
+/// runs on its own thread) and loads or creates the audit-log key.
+fn open_keystore(app: &AppHandle, state: &AppState) {
+    let opened = keystore::open_os().and_then(|store| {
+        let key = keystore::load_or_create_key(store.as_ref(), AUDIT_KEY).ok()?;
+        Some((store, key))
+    });
+    let status = if let Ok(mut k) = state.keystore.write() {
+        match opened {
+            Some((store, key)) => {
+                k.store = Some(store);
+                k.audit_key = Some(key);
+                k.status = KeystoreStatus::Available;
+            }
+            None => k.status = KeystoreStatus::Unavailable,
+        }
+        k.status
+    } else {
+        KeystoreStatus::Unavailable
+    };
+    attach_keystore(state);
+    let _ = app.emit("keystore-status", status);
+}
+
+/// Hands the keystore to the services that persist data. Called from both
+/// sides (keystore ready / services ready); attaching twice is harmless.
+fn attach_keystore(state: &AppState) {
+    if let (Some(store), Some(s)) = (state.keystore_store(), state.services()) {
+        let _ = s.recent.attach(store);
     }
 }
 
@@ -103,15 +165,72 @@ fn random_key() -> Option<[u8; 32]> {
     Some(k)
 }
 
-fn init(app: &AppHandle, state: &AppState) -> Option<Services> {
+/// Bundled binaries first; `PATH` only with a matching confirmation.
+fn resolve_binaries(app: &AppHandle, state: &AppState) -> Option<(BinarySet, BinarySource)> {
     let resource_dir = app.path().resource_dir().ok();
-    let set = match binaries::locate_and_verify(resource_dir.as_deref()) {
-        Ok(set) => set,
-        Err(err) => {
-            set_backend(state, Backend::Unavailable(err));
-            return None;
-        }
+    let err = match binaries::locate_and_verify(resource_dir.as_deref()) {
+        Ok(set) => return Some((set, BinarySource::Bundled)),
+        Err(e) => e,
     };
+    // Tampered or incomplete bundled files are never replaced by PATH
+    // binaries silently: the user has to reinstall.
+    if !matches!(err, BinaryError::NotFound | BinaryError::NoLock) {
+        set_backend(state, Backend::Unavailable(err));
+        return None;
+    }
+    let path_var = std::env::var_os("PATH").unwrap_or_default();
+    let Some(candidate) = path_binaries::discover(&path_var) else {
+        set_backend(state, Backend::Unavailable(err));
+        return None;
+    };
+    let trust = state.settings.get().path_binaries;
+    if trust.as_ref().is_some_and(|t| candidate.matches(t)) {
+        match check_path_binaries(&candidate) {
+            Ok(set) => return Some((set, BinarySource::Path)),
+            Err(e) => {
+                set_backend(state, Backend::Unavailable(e));
+                return None;
+            }
+        }
+    }
+    set_backend(
+        state,
+        Backend::NeedsPathConfirmation {
+            candidate,
+            changed: trust.is_some(),
+        },
+    );
+    None
+}
+
+/// Runs the version checks of confirmed `PATH` binaries.
+pub fn check_path_binaries(c: &PathCandidate) -> Result<BinarySet, BinaryError> {
+    let runner = RealRunner::new(c.binary_set(String::new()));
+    let timeout = Duration::from_secs(10);
+    let adb = runner
+        .run(Program::Adb, &args(["version"]), timeout)
+        .ok()
+        .and_then(|o| parse_adb_version(&o.stdout));
+    let scrcpy = runner
+        .run(Program::Scrcpy, &args(["--version"]), timeout)
+        .ok()
+        .and_then(|o| path_binaries::parse_scrcpy_version(&o.stdout));
+    path_binaries::check_versions(adb.as_ref(), scrcpy).map_err(|p| match p {
+        VersionProblem::Adb { found } => BinaryError::PathTooOld {
+            program: "adb".into(),
+            found: path_binaries::fmt_version(found),
+            required: path_binaries::fmt_version(Some(path_binaries::MIN_ADB)),
+        },
+        VersionProblem::Scrcpy { found } => BinaryError::PathTooOld {
+            program: "scrcpy".into(),
+            found: path_binaries::fmt_version(found),
+            required: path_binaries::fmt_version(Some(path_binaries::MIN_SCRCPY)),
+        },
+    })?;
+    Ok(c.binary_set(path_binaries::fmt_version(scrcpy)))
+}
+
+fn init(state: &AppState, set: BinarySet, source: BinarySource) -> Option<Services> {
     let runner = Arc::new(RealRunner::new(set.clone()));
     let services = Services {
         devices: Arc::new(DeviceService::new(runner.clone()).ok()?),
@@ -124,15 +243,17 @@ fn init(app: &AppHandle, state: &AppState) -> Option<Services> {
         state,
         Backend::Ready {
             binaries: set,
+            source,
             adb_version,
             services: services.clone(),
         },
     );
+    attach_keystore(state);
     Some(services)
 }
 
-fn run(app: &AppHandle, state: &Arc<AppState>) {
-    let services = init(app, state);
+fn run(app: &AppHandle, state: &Arc<AppState>, set: BinarySet, source: BinarySource) {
+    let services = init(state, set, source);
     let _ = app.emit("backend-status", state.status());
     let Some(s) = services else {
         return;
@@ -239,5 +360,29 @@ fn reconnect_loop(app: &AppHandle, state: &AppState, s: &Services) {
 fn set_backend(state: &AppState, backend: Backend) {
     if let Ok(mut b) = state.backend.write() {
         *b = backend;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    /// Uses the fetched release binaries as if they were found in `PATH`.
+    #[test]
+    fn path_binaries_pass_the_version_check() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("resources")
+            .join("binaries")
+            .join(binaries::PLATFORM);
+        if !dir.is_dir() {
+            eprintln!("skipped: run `npm run binaries:fetch` first");
+            return;
+        }
+        let candidate = path_binaries::discover(dir.as_os_str());
+        let candidate = candidate.unwrap_or_else(|| panic!("not discovered"));
+        let set = check_path_binaries(&candidate).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(set.scrcpy_version, binaries::SCRCPY_VERSION);
+        assert_eq!(set.adb, candidate.adb);
     }
 }

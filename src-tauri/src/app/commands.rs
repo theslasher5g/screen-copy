@@ -3,13 +3,18 @@
 //! with fixed rules, and secrets (pairing code) are wiped after use.
 
 use super::poller::{emit_mirror_event, emit_sessions, session_views, SessionView};
-use super::state::{AppState, BackendStatus, Services};
+use super::state::{AppState, Backend, BackendStatus, BinarySource, KeystoreStatus, Services};
 use crate::domain::adb_wifi::MdnsKind;
 use crate::domain::errors::AppError;
 use crate::domain::scrcpy_args::MirrorOptions;
+use crate::domain::settings::{
+    is_valid_profile_id, BuiltinProfile, CustomProfile, Language, Settings,
+};
 use crate::domain::validate::{HostIp, HostPort, PairingCode, Port, ValidationError};
+use crate::infra::path_binaries;
 use crate::service::devices::DeviceView;
 use crate::service::recent::RecentView;
+use crate::service::settings::SettingsNotice;
 use crate::service::wifi::{ConnectTarget, DiscoveredView, WifiTarget};
 use serde::Serialize;
 use std::sync::Arc;
@@ -109,13 +114,20 @@ pub async fn start_mirror(
     state: State<'_, Arc<AppState>>,
     device_id: String,
     options: MirrorOptions,
+    profile: Option<String>,
 ) -> Result<(), AppError> {
     check_id(&device_id, "deviceId")?;
     let s = services(&state)?;
     let device = s.devices.resolve(&device_id)?;
     let conn = s.conn.clone();
-    blocking(move || conn.start(&device, &options)).await?;
+    let opts = options.clone();
+    blocking(move || conn.start(&device, &opts)).await?;
     emit_sessions(&app, &s.devices, &s.conn);
+    // Remember what was used. Mirroring already runs, so a failure to save
+    // is not an error for this call.
+    let settings = state.settings.clone();
+    let profile = profile.filter(|p| settings.get().profile_exists(p));
+    let _ = blocking(move || settings.set_mirror_selection(profile, &options)).await;
     Ok(())
 }
 
@@ -338,14 +350,210 @@ pub async fn connect_recent(
 }
 
 #[tauri::command]
-pub fn forget_recent(state: State<'_, Arc<AppState>>, recent_id: String) -> Result<(), AppError> {
+pub async fn forget_recent(
+    state: State<'_, Arc<AppState>>,
+    recent_id: String,
+) -> Result<(), AppError> {
     check_id(&recent_id, "recentId")?;
     let s = services(&state)?;
-    if s.recent.forget(&recent_id) {
+    // Blocking: writes to the keystore.
+    blocking(move || {
+        if s.recent.forget(&recent_id) {
+            Ok(())
+        } else {
+            Err(AppError::UnknownDevice)
+        }
+    })
+    .await
+}
+
+// ----- Settings -----------------------------------------------------------
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuiltinView {
+    id: &'static str,
+    options: MirrorOptions,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsView {
+    settings: Settings,
+    builtins: Vec<BuiltinView>,
+    /// False if changes cannot be saved (no config dir, newer file).
+    persistent: bool,
+    notice: Option<SettingsNotice>,
+}
+
+fn settings_view(state: &AppState, settings: Settings) -> SettingsView {
+    SettingsView {
+        settings,
+        builtins: BuiltinProfile::ALL
+            .iter()
+            .map(|b| BuiltinView {
+                id: b.id(),
+                options: b.options(),
+            })
+            .collect(),
+        persistent: state.settings.is_persistent(),
+        notice: state.settings.notice(),
+    }
+}
+
+#[tauri::command]
+pub fn get_settings(state: State<'_, Arc<AppState>>) -> SettingsView {
+    settings_view(&state, state.settings.get())
+}
+
+#[tauri::command]
+pub async fn set_language(
+    state: State<'_, Arc<AppState>>,
+    language: Option<Language>,
+) -> Result<SettingsView, AppError> {
+    let svc = state.settings.clone();
+    let s = blocking(move || svc.set_language(language)).await?;
+    Ok(settings_view(&state, s))
+}
+
+fn check_profile_id(id: &str) -> Result<(), AppError> {
+    if BuiltinProfile::ALL.iter().any(|b| b.id() == id) || is_valid_profile_id(id) {
         Ok(())
     } else {
-        Err(AppError::UnknownDevice)
+        Err(AppError::InvalidInput {
+            field: "profileId".into(),
+        })
     }
+}
+
+#[tauri::command]
+pub async fn set_mirror_selection(
+    state: State<'_, Arc<AppState>>,
+    profile: Option<String>,
+    options: MirrorOptions,
+) -> Result<SettingsView, AppError> {
+    if let Some(p) = &profile {
+        check_profile_id(p)?;
+    }
+    let svc = state.settings.clone();
+    let s = blocking(move || svc.set_mirror_selection(profile, &options)).await?;
+    Ok(settings_view(&state, s))
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedProfile {
+    view: SettingsView,
+    profile: CustomProfile,
+}
+
+#[tauri::command]
+pub async fn save_profile(
+    state: State<'_, Arc<AppState>>,
+    name: String,
+    options: MirrorOptions,
+) -> Result<SavedProfile, AppError> {
+    let svc = state.settings.clone();
+    let (s, profile) = blocking(move || svc.save_profile(&name, &options)).await?;
+    Ok(SavedProfile {
+        view: settings_view(&state, s),
+        profile,
+    })
+}
+
+#[tauri::command]
+pub async fn delete_profile(
+    state: State<'_, Arc<AppState>>,
+    profile_id: String,
+) -> Result<SettingsView, AppError> {
+    if !is_valid_profile_id(&profile_id) {
+        return Err(AppError::InvalidInput {
+            field: "profileId".into(),
+        });
+    }
+    let svc = state.settings.clone();
+    let s = blocking(move || svc.delete_profile(&profile_id)).await?;
+    Ok(settings_view(&state, s))
+}
+
+#[tauri::command]
+pub fn keystore_status(state: State<'_, Arc<AppState>>) -> KeystoreStatus {
+    state.keystore_status()
+}
+
+// ----- Binaries from PATH (variant b) -------------------------------------
+
+/// Confirms the `PATH` binaries shown to the user. The hashes the UI showed
+/// are sent back and compared, then the files are hashed again: what gets
+/// trusted is exactly what the user saw. Only then are they executed (for
+/// the version check).
+#[tauri::command]
+pub async fn confirm_path_binaries(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    adb_sha256: String,
+    scrcpy_sha256: String,
+) -> Result<(), AppError> {
+    // Take the candidate out so a second click cannot start twice.
+    let (candidate, changed) = {
+        let mut b = state.backend.write().map_err(|_| AppError::Internal)?;
+        match std::mem::replace(&mut *b, Backend::Initializing) {
+            Backend::NeedsPathConfirmation { candidate, changed } => (candidate, changed),
+            other => {
+                *b = other;
+                return Err(AppError::NothingToConfirm);
+            }
+        }
+    };
+    let st = state.inner().clone();
+    let c = candidate.clone();
+    let result = blocking(move || {
+        if c.adb_sha256 != adb_sha256
+            || c.scrcpy_sha256 != scrcpy_sha256
+            || !path_binaries::still_matches(&c.trust())
+        {
+            return Err(AppError::PathBinaryChanged);
+        }
+        let set = super::poller::check_path_binaries(&c).map_err(|e| match e {
+            crate::infra::binaries::BinaryError::PathTooOld {
+                program,
+                found,
+                required,
+            } => AppError::PathBinaryTooOld {
+                program,
+                found,
+                required,
+            },
+            _ => AppError::Internal,
+        })?;
+        // Saving may fail (read-only config): then the trust holds for
+        // this session only.
+        let _ = st.settings.set_path_trust(Some(c.trust()));
+        Ok(set)
+    })
+    .await;
+    match result {
+        Ok(set) => {
+            super::poller::start_with(app, state.inner().clone(), set, BinarySource::Path);
+            Ok(())
+        }
+        Err(e) => {
+            if let Ok(mut b) = state.backend.write() {
+                *b = Backend::NeedsPathConfirmation { candidate, changed };
+            }
+            Err(e)
+        }
+    }
+}
+
+/// Removes the stored confirmation; effective at the next start.
+#[tauri::command]
+pub async fn revoke_path_binaries(
+    state: State<'_, Arc<AppState>>,
+) -> Result<SettingsView, AppError> {
+    let svc = state.settings.clone();
+    let s = blocking(move || svc.set_path_trust(None)).await?;
+    Ok(settings_view(&state, s))
 }
 
 #[cfg(test)]
@@ -368,6 +576,16 @@ mod tests {
             "--serial=x",
         ] {
             assert!(check_id(bad, "x").is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn profile_id_format_is_checked() {
+        for ok in ["fast", "best", "battery", "c-0123abcd"] {
+            assert!(check_profile_id(ok).is_ok(), "{ok}");
+        }
+        for bad in ["", "FAST", "c-xyz", "../x", "c-0123abcd0"] {
+            assert!(check_profile_id(bad).is_err(), "{bad}");
         }
     }
 

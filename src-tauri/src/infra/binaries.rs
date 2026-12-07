@@ -42,6 +42,13 @@ pub enum BinaryError {
     PathEscape { file: String },
     #[error("i/o error reading {file}")]
     Io { file: String },
+    /// A confirmed `PATH` binary is older than the supported minimum.
+    #[error("{program} too old")]
+    PathTooOld {
+        program: String,
+        found: String,
+        required: String,
+    },
 }
 
 /// Expected files from the embedded lock.
@@ -144,14 +151,18 @@ fn safe_join(root: &Path, rel: &str) -> Result<PathBuf, BinaryError> {
 }
 
 fn sha256_file(path: &Path, rel: &str) -> Result<String, BinaryError> {
-    let io = || BinaryError::Io {
+    sha256_path(path).map_err(|_| BinaryError::Io {
         file: rel.to_owned(),
-    };
-    let mut f = File::open(path).map_err(|_| io())?;
+    })
+}
+
+/// SHA-256 of a file as lowercase hex.
+pub fn sha256_path(path: &Path) -> std::io::Result<String> {
+    let mut f = File::open(path)?;
     let mut hasher = Sha256::new();
     let mut buf = vec![0u8; 64 * 1024];
     loop {
-        let n = f.read(&mut buf).map_err(|_| io())?;
+        let n = f.read(&mut buf)?;
         if n == 0 {
             break;
         }
@@ -173,23 +184,8 @@ pub fn hex(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testutil::TempDir;
     use std::fs;
-
-    struct TempDir(PathBuf);
-    impl TempDir {
-        fn new(name: &str) -> Self {
-            let mut rnd = [0u8; 8];
-            let _ = getrandom::fill(&mut rnd);
-            let p = std::env::temp_dir().join(format!("sc-test-{name}-{}", hex(&rnd)));
-            let _ = fs::create_dir_all(&p);
-            Self(p)
-        }
-    }
-    impl Drop for TempDir {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
 
     fn sha(data: &[u8]) -> String {
         hex(&Sha256::digest(data))

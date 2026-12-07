@@ -1,3 +1,7 @@
-//! Infrastructure: binary verification (later: config, keystore, audit log).
+//! Infrastructure: binary verification, settings file, OS keystore
+//! (later: audit log).
 
 pub mod binaries;
+pub mod keystore;
+pub mod path_binaries;
+pub mod settings_file;

@@ -35,6 +35,12 @@ describe('messages', () => {
       { code: 'not_wireless' },
       { code: 'invalid_input', field: 'port' },
       { code: 'invalid_input', field: 'pairingCode' },
+      { code: 'invalid_input', field: 'profileName' },
+      { code: 'invalid_input', field: 'profiles' },
+      { code: 'settings_not_saved' },
+      { code: 'path_binary_changed' },
+      { code: 'path_binary_too_old', program: 'adb', found: '30.0.0', required: '31.0.0' },
+      { code: 'nothing_to_confirm' },
       { code: 'internal' },
     ];
     for (const e of errors) {
@@ -52,8 +58,21 @@ describe('messages', () => {
       { kind: 'hash_mismatch', file: 'adb' },
       { kind: 'path_escape', file: 'adb' },
       { kind: 'io', file: 'adb' },
+      { kind: 'path_too_old', program: 'scrcpy', found: '1.25.0', required: '2.4.0' },
     ];
     for (const e of errors) expect(binaryErrorMessage(t, e)).not.toContain('{');
+  });
+
+  it('names program and versions for outdated PATH binaries', () => {
+    const msg = errorMessage(t, {
+      code: 'path_binary_too_old',
+      program: 'scrcpy',
+      found: '1.25.0',
+      required: '2.4.0',
+    });
+    expect(msg).toContain('scrcpy');
+    expect(msg).toContain('1.25.0');
+    expect(msg).toContain('2.4.0');
   });
 
   it('gives a next step for every non-connected state', () => {

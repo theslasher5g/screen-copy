@@ -45,6 +45,22 @@ pub enum AppError {
     /// The action only applies to Wi-Fi devices.
     #[error("not a wireless device")]
     NotWireless,
+    /// The settings file could not be written.
+    #[error("settings not saved")]
+    SettingsNotSaved,
+    /// A `PATH` binary changed since it was shown for confirmation.
+    #[error("path binary changed")]
+    PathBinaryChanged,
+    /// A `PATH` binary is older than the supported minimum.
+    #[error("path binary too old")]
+    PathBinaryTooOld {
+        program: String,
+        found: String,
+        required: String,
+    },
+    /// No `PATH` confirmation is pending.
+    #[error("nothing to confirm")]
+    NothingToConfirm,
     #[error("internal error")]
     Internal,
 }

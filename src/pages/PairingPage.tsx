@@ -11,6 +11,7 @@ import {
   recentDevices,
   type AppError,
   type DiscoveredView,
+  type KeystoreStatus,
   type RecentView,
 } from '../api/backend';
 import { errorMessage } from '../app/messages';
@@ -25,7 +26,7 @@ function toError(e: unknown): AppError {
   return isAppError(e) ? e : { code: 'internal' };
 }
 
-export function PairingPage({ ready }: { ready: boolean }) {
+export function PairingPage({ ready, keystore }: { ready: boolean; keystore: KeystoreStatus }) {
   const { t } = useI18n();
   const ids = useId();
   const [busy, setBusy] = useState<Busy>(null);
@@ -309,7 +310,13 @@ export function PairingPage({ ready }: { ready: boolean }) {
 
       <section className="card" aria-labelledby={`${ids}-recent`}>
         <h3 id={`${ids}-recent`}>{t('wifi.recent')}</h3>
-        <p className="muted small">{t('wifi.recent.memory_only')}</p>
+        <p className="muted small">
+          {keystore === 'available'
+            ? t('wifi.recent.keystore')
+            : keystore === 'checking'
+              ? t('wifi.recent.checking')
+              : t('wifi.recent.memory_only')}
+        </p>
         {recent.length === 0 ? (
           <p className="muted">{t('wifi.recent.none')}</p>
         ) : (

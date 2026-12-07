@@ -1,12 +1,16 @@
 import { useId, useState } from 'react';
 import {
+  deleteProfile,
   isAppError,
+  saveProfile,
+  setMirrorSelection,
   startMirror,
   stopMirror,
   type AppError,
   type DeviceView,
   type MirrorOptions,
   type SessionView,
+  type SettingsView,
 } from '../api/backend';
 import { connStateLabel, errorMessage } from '../app/messages';
 import {
@@ -24,6 +28,10 @@ interface Props {
   onSelect: (id: string) => void;
   options: MirrorOptions;
   onOptionsChange: (o: MirrorOptions) => void;
+  profile: string | null;
+  onProfileChange: (id: string | null) => void;
+  view: SettingsView | null;
+  onView: (v: SettingsView) => void;
   ready: boolean;
 }
 
@@ -34,6 +42,10 @@ export function MirrorPage({
   onSelect,
   options,
   onOptionsChange,
+  profile,
+  onProfileChange,
+  view,
+  onView,
   ready,
 }: Props) {
   const { t, lang } = useI18n();
@@ -43,6 +55,67 @@ export function MirrorPage({
   );
   const [busy, setBusy] = useState<'start' | 'stop' | null>(null);
   const [error, setError] = useState<AppError | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+  const [saveName, setSaveName] = useState('');
+
+  const profiles = [
+    ...(view?.builtins ?? []).map((b) => ({
+      id: b.id,
+      label: t(`profile.${b.id}`),
+      options: b.options,
+      custom: false,
+    })),
+    ...(view?.settings.profiles ?? []).map((p) => ({
+      id: p.id,
+      label: p.name,
+      options: p.options,
+      custom: true,
+    })),
+  ];
+  const active = profiles.find((p) => p.id === profile) ?? null;
+
+  const fail = (e: unknown) => {
+    setError(isAppError(e) ? e : { code: 'internal' });
+  };
+
+  const selectProfile = (id: string) => {
+    setError(null);
+    setInfo(null);
+    const p = profiles.find((x) => x.id === id);
+    if (!p) {
+      onProfileChange(null);
+      return;
+    }
+    onOptionsChange(p.options);
+    onProfileChange(p.id);
+    setBitRateText(formatBitRate(p.options.videoBitRateKbps, lang));
+    setMirrorSelection(p.id, p.options).then(onView).catch(fail);
+  };
+
+  const saveAsProfile = () => {
+    setError(null);
+    setInfo(null);
+    saveProfile(saveName, options)
+      .then((r) => {
+        onView(r.view);
+        onProfileChange(r.profile.id);
+        setInfo(t('profile.saved', { name: r.profile.name }));
+        setSaveName('');
+      })
+      .catch(fail);
+  };
+
+  const deleteActive = () => {
+    if (!active?.custom) return;
+    setError(null);
+    setInfo(null);
+    deleteProfile(active.id)
+      .then((v) => {
+        onView(v);
+        onProfileChange(null);
+      })
+      .catch(fail);
+  };
 
   const usable = devices.filter((d) => d.state === 'connected');
   const device = usable.find((d) => d.id === selectedId) ?? usable[0] ?? null;
@@ -50,15 +123,18 @@ export function MirrorPage({
   const mirroring = session?.state.state === 'mirroring';
   const bitRateValid = parseBitRateMbps(bitRateText) !== null;
 
+  // Any manual change turns the selection into "custom settings".
   const set = (patch: Partial<MirrorOptions>) => {
     onOptionsChange({ ...options, ...patch });
+    onProfileChange(null);
   };
 
   const run = (kind: 'start' | 'stop') => {
     if (!device) return;
     setBusy(kind);
     setError(null);
-    const call = kind === 'start' ? startMirror(device.id, options) : stopMirror(device.id);
+    const call =
+      kind === 'start' ? startMirror(device.id, options, profile) : stopMirror(device.id);
     call
       .catch((e: unknown) => {
         setError(isAppError(e) ? e : { code: 'internal' });
@@ -75,6 +151,11 @@ export function MirrorPage({
       {error && (
         <p role="alert" className="notice notice-danger">
           {errorMessage(t, error)}
+        </p>
+      )}
+      {info && (
+        <p role="status" className="notice notice-ok">
+          {info}
         </p>
       )}
 
@@ -133,6 +214,54 @@ export function MirrorPage({
 
       <fieldset className="options" disabled={mirroring}>
         <legend>{t('mirror.options')}</legend>
+
+        <div className="profile-row">
+          <label className="field">
+            <span>{t('profile.label')}</span>
+            <select
+              value={active?.id ?? ''}
+              onChange={(e) => {
+                selectProfile(e.target.value);
+              }}
+            >
+              <option value="">{t('profile.custom')}</option>
+              {profiles.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {active?.custom && (
+            <button type="button" className="btn btn-small btn-ghost" onClick={deleteActive}>
+              {t('profile.delete')}
+            </button>
+          )}
+          <form
+            className="inline-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (saveName.trim() !== '' && bitRateValid) saveAsProfile();
+            }}
+          >
+            <input
+              aria-label={t('profile.name')}
+              placeholder={t('profile.name')}
+              maxLength={40}
+              value={saveName}
+              onChange={(e) => {
+                setSaveName(e.target.value);
+              }}
+            />
+            <button
+              type="submit"
+              className="btn btn-small"
+              disabled={saveName.trim() === '' || !bitRateValid}
+            >
+              {t('profile.save')}
+            </button>
+          </form>
+        </div>
 
         <label className="field">
           <span>{t('mirror.max_size')}</span>

@@ -1,28 +1,34 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  defaultMirrorOptions,
   getAppInfo,
+  getKeystoreStatus,
+  getSettings,
   getBackendStatus,
   getSessions,
   listDevices,
   onBackendStatus,
   onDevicesChanged,
+  onKeystoreStatus,
   onMirrorEnded,
   onReconnect,
   onSessionsChanged,
+  setLanguage,
   type AppError,
   type BackendStatus,
   type DeviceView,
+  type KeystoreStatus,
   type MirrorEndedEvent,
   type ReconnectEvent,
   type MirrorOptions,
   type Os,
   type SessionView,
+  type SettingsView,
 } from '../api/backend';
 import { FALLBACK_OPTIONS } from './mirrorOptions';
 import { mirrorEndMessage } from './messages';
 import { MirrorPage } from '../pages/MirrorPage';
 import { PairingPage } from '../pages/PairingPage';
+import { SettingsPage } from '../pages/SettingsPage';
 import { BackendBanner } from '../components/BackendBanner';
 import { DevicesPage } from '../pages/DevicesPage';
 import { I18nContext, translate, type I18n, type Lang, type MessageKey } from '../i18n';
@@ -38,8 +44,13 @@ const PAGES: { id: Page; label: MessageKey }[] = [
   { id: 'help', label: 'nav.help' },
 ];
 
+function systemLang(): Lang {
+  return navigator.language.toLowerCase().startsWith('de') ? 'de' : 'en';
+}
+
 export function App() {
-  const [lang, setLang] = useState<Lang>('de');
+  const [view, setView] = useState<SettingsView | null>(null);
+  const [lang, setLangState] = useState<Lang>(systemLang);
   const [page, setPage] = useState<Page>('devices');
   const [version, setVersion] = useState('');
   const [os, setOs] = useState<Os>('linux');
@@ -51,10 +62,28 @@ export function App() {
   const [options, setOptions] = useState<MirrorOptions>(FALLBACK_OPTIONS);
   const [ended, setEnded] = useState<MirrorEndedEvent | null>(null);
   const [reconnect, setReconnect] = useState<ReconnectEvent | null>(null);
+  const [profile, setProfile] = useState<string | null>(null);
+  const [keystore, setKeystore] = useState<KeystoreStatus>('checking');
+
+  // Applies settings from the backend (initial load or after a change).
+  const applyView = useCallback((v: SettingsView) => {
+    setView(v);
+    setLangState(v.settings.language ?? systemLang());
+  }, []);
+
+  const setLang = useCallback(
+    (l: Lang) => {
+      setLangState(l);
+      setLanguage(l)
+        .then(applyView)
+        .catch(() => undefined);
+    },
+    [applyView],
+  );
 
   const i18n = useMemo<I18n>(
     () => ({ lang, setLang, t: (key, params) => translate(lang, key, params) }),
-    [lang],
+    [lang, setLang],
   );
   const { t } = i18n;
 
@@ -84,6 +113,7 @@ export function App() {
     keep(onSessionsChanged(setSessions));
     keep(onMirrorEnded(setEnded));
     keep(onReconnect(setReconnect));
+    keep(onKeystoreStatus(setKeystore));
 
     getAppInfo()
       .then((info) => {
@@ -100,8 +130,15 @@ export function App() {
     getSessions()
       .then(setSessions)
       .catch(() => undefined);
-    defaultMirrorOptions()
-      .then(setOptions)
+    getSettings()
+      .then((v) => {
+        applyView(v);
+        setOptions(v.settings.lastOptions);
+        setProfile(v.settings.activeProfile);
+      })
+      .catch(() => undefined);
+    getKeystoreStatus()
+      .then(setKeystore)
       .catch(() => undefined);
 
     return () => {
@@ -110,7 +147,7 @@ export function App() {
         u();
       });
     };
-  }, []);
+  }, [applyView]);
 
   // The selection only counts while the device is present and usable.
   const activeId = devices.some((d) => d.id === selectedId && d.state === 'connected')
@@ -175,10 +212,22 @@ export function App() {
               onSelect={setSelectedId}
               options={options}
               onOptionsChange={setOptions}
+              profile={profile}
+              onProfileChange={setProfile}
+              view={view}
+              onView={applyView}
               ready={status.state === 'ready'}
             />
           ) : page === 'pairing' ? (
-            <PairingPage ready={status.state === 'ready'} />
+            <PairingPage ready={status.state === 'ready'} keystore={keystore} />
+          ) : page === 'settings' ? (
+            <SettingsPage
+              view={view}
+              onView={applyView}
+              keystore={keystore}
+              status={status}
+              os={os}
+            />
           ) : (
             <section>
               <h2>{t(PAGES.find((p) => p.id === page)?.label ?? 'nav.devices')}</h2>

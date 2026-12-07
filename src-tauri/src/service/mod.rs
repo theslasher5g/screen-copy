@@ -4,4 +4,5 @@
 pub mod connection;
 pub mod devices;
 pub mod recent;
+pub mod settings;
 pub mod wifi;

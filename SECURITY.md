@@ -64,8 +64,8 @@ vulnerability reporting“ in diesem Repository.
   Zielen, mit denen sich der Benutzer in dieser Sitzung selbst verbunden hat.
 - **WLAN-Verbindungen werden beim Beenden getrennt** (`adb disconnect`), damit keine
   adb-Verbindung zum Handy über das Ende der App hinaus offen bleibt.
-- Die Liste der zuletzt verwendeten Geräte liegt bis Schritt e nur im Arbeitsspeicher (sie
-  wird ab dann im OS-Keystore gespeichert, siehe unten).
+- Die Liste der zuletzt verwendeten Geräte liegt im OS-Keystore (siehe „Daten im
+  Ruhezustand“).
 - Die App selbst öffnet keine Ports und macht keine Netzwerkzugriffe (keine Updates, keine
   Telemetrie). Netzwerkverkehr entsteht nur durch adb zum Handy.
 
@@ -129,9 +129,21 @@ vulnerability reporting“ in diesem Repository.
   Kompilieren aus `binaries.lock.json` in das Programm eingebettet, also nicht zur Laufzeit von
   der Platte gelesen. Pfade werden kanonisiert und müssen im Binaries-Ordner liegen (keine
   Symlinks, kein `..`). Bei Abweichung startet die App kein externes Programm.
-- **Binaries aus dem PATH** haben andere Hashes. Sie werden nur nach ausdrücklicher
-  Bestätigung durch den Benutzer genutzt, mit Warnung und Mindestversionsprüfung
-  (Entscheidung: Variante b).
+- **Binaries aus dem PATH (Variante b)** werden nur angeboten, wenn _keine_ mitgelieferten
+  Binaries vorhanden sind. Sind mitgelieferte Dateien verändert oder unvollständig, fällt
+  die App **nicht** stillschweigend auf PATH zurück, sondern verlangt eine Neuinstallation.
+  - Gesucht wird nur in absoluten PATH-Einträgen (kein `.`). Dateien werden kanonisiert;
+    unter Linux werden Dateien und Ordner abgelehnt, die für andere Benutzer beschreibbar
+    sind.
+  - Die App zeigt Pfad und SHA-256 beider Programme mit einer Warnung an. **Vor der
+    Bestätigung wird nichts davon ausgeführt.** Die UI schickt die angezeigten Hashes
+    zurück, das Backend hasht die Dateien erneut und vertraut nur, wenn alles übereinstimmt
+    (Schutz gegen Austausch zwischen Anzeige und Klick).
+  - Erst danach Versionsprüfung: adb (Platform-Tools) ab 31 (Pairing, mDNS) und scrcpy ab
+    2.4 (UHID). Zu alte Programme werden abgelehnt.
+  - Gespeichert werden Pfad und Hash in `settings.json`. Bei jedem Start wird neu gehasht;
+    ändert sich eine Datei (z. B. durch ein Update), fragt die App erneut. Die Bestätigung
+    lässt sich in den Einstellungen widerrufen.
 - Lockfiles (`package-lock.json`, `Cargo.lock`) sind eingecheckt; Versionen sind exakt
   gepinnt. CI prüft mit `npm audit`, `cargo audit` und `cargo deny` (Advisories, Lizenzen,
   Quellen nur crates.io). GitHub Actions sind auf Commit-SHAs gepinnt, der Token hat nur
@@ -148,13 +160,39 @@ vulnerability reporting“ in diesem Repository.
 - ESLint verbietet `eval`, `new Function` und `dangerouslySetInnerHTML`. Übersetzungen werden
   als Text gerendert, nie als HTML.
 
-### Daten im Ruhezustand (A4) (geplant, Schritt e/f)
+### Daten im Ruhezustand (A4)
 
-- Gespeicherte Geräte (Name, IP, Port) liegen im OS-Keystore (Windows Credential Manager,
-  Linux Secret Service). Ohne Keystore wird nichts Sensibles gespeichert und der Benutzer
-  wird informiert.
+- **Einstellungen** (`settings.json` im App-Konfigurationsordner, z. B.
+  `~/.config/dev.screencopy.app/` bzw. `%APPDATA%\dev.screencopy.app\`) enthalten nur
+  Sprache, Spiegel-Optionen, Profile und ggf. die PATH-Bestätigung (Pfad + Hash). Keine IPs,
+  Seriennummern oder Pairing-Daten. Schreiben ist atomar (temporäre Datei + Umbenennen);
+  unter Linux Ordner `0700`, Datei `0600`.
+  - Die Datei ist versioniert (`version`) und wird über eine Kette von
+    Migrationsschritten auf das aktuelle Format gebracht.
+  - Beim Laden wird jedes Feld einzeln validiert (gleiche Regeln wie bei Eingaben aus der
+    UI). Ein ungültiges Feld fällt auf den Standard zurück, statt die ganze Datei zu
+    verwerfen. Gemeldet wird nur der Feldname, nie der Wert.
+  - Eine kaputte Datei (kein JSON, > 256 KB, keine Version) wird beiseitegelegt
+    (`settings.corrupt-<zeit>.json`), nicht überschrieben.
+  - Eine Datei einer **neueren** App-Version wird nie überschrieben (Änderungen gelten dann
+    nur bis zum Beenden).
+- **Gespeicherte Geräte** (Anzeigename, letzte Adresse `IP:Port` bzw. mDNS-Name,
+  mDNS-Instanzname, Zeitpunkt) liegen im OS-Keystore: Windows Credential Manager bzw.
+  Linux Secret Service (GNOME Keyring, KWallet, KeePassXC). Unter Linux läuft die
+  Verbindung zum Secret Service über eine verschlüsselte Sitzung (Diffie-Hellman), Einträge
+  liegen in der Standard-Sammlung (nicht in der flüchtigen „session“-Sammlung).
+  - Auch Daten aus dem Keystore werden beim Laden wie Benutzereingaben validiert
+    (lokale IP, gültige Seriennummer und GUID, Namenslänge). Ungültige Einträge werden
+    verworfen.
+  - Der Eintrag bleibt unter 2400 Byte (Windows-Grenze 2560); notfalls werden die ältesten
+    Geräte weggelassen.
+- **Kein Keystore verfügbar** (kein Dienst, gesperrt, Zugriff verweigert): Es wird nichts
+  Sensibles gespeichert, die Liste lebt nur im Arbeitsspeicher. Einstellungen und
+  WLAN-Seite sagen das dem Benutzer und nennen die Abhilfe. Der Keystore wird in einem
+  eigenen Thread geöffnet, damit ein Entsperr-Dialog die App nicht blockiert.
 - Pairing-Codes werden nie gespeichert (Einmal-Codes).
-- Das Audit-Log enthält nur Ereignis, Zeitpunkt und eine pseudonyme Geräte-ID
+- Für das Audit-Log (Schritt f) wird beim ersten Start ein zufälliger 32-Byte-Schlüssel im
+  Keystore angelegt. Das Audit-Log enthält nur Ereignis, Zeitpunkt und eine pseudonyme Geräte-ID
   (HMAC-SHA-256 der Seriennummer mit einem lokalen Schlüssel aus dem Keystore) plus Modell,
   keine IPs, keine Seriennummern, keine Inhalte. Rotation bei 1 MB, 5 Dateien.
 - Fehlermeldungen an die UI sind Fehlercodes mit übersetzten Texten; IPs, Seriennummern und

@@ -16,6 +16,17 @@ keine automatischen Updates.
 3. Installiere `.deb` / `.AppImage` (Linux) bzw. `.msi` / `-setup.exe` (Windows).
 
 scrcpy und adb sind im Installer enthalten und werden bei jedem Start per SHA-256 geprüft.
+Fehlen sie (z. B. ein eigener Build ohne `binaries:fetch`), bietet die App an, adb (ab 31) und
+scrcpy (ab 2.4) aus dem Systempfad zu verwenden – erst nach ausdrücklicher Bestätigung von Pfad
+und Prüfsumme.
+
+Gespeicherte Daten:
+
+- Einstellungen und Profile: `settings.json` im Konfigurationsordner
+  (`~/.config/dev.screencopy.app/` bzw. `%APPDATA%\dev.screencopy.app\`), ohne sensible Daten.
+- Zuletzt verwendete WLAN-Geräte: nur im Schlüsselbund des Betriebssystems (Linux: Secret
+  Service, z. B. GNOME Keyring/KWallet/KeePassXC; Windows: Anmeldeinformationsverwaltung).
+  Ohne Schlüsselbund wird nichts davon gespeichert.
 
 ## Entwicklung
 

@@ -14,6 +14,8 @@ mod exec;
 mod infra;
 mod platform;
 mod service;
+#[cfg(test)]
+mod testutil;
 
 pub fn run() {
     app::run();

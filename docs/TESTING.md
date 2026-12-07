@@ -84,4 +84,30 @@ einschalten und antippen.
 | 4.14 | Kopplungsdialog öffnen, während der Kopplung `ps aux \| grep "adb pair"` (Linux)                                                 | Der Code taucht in keiner Kommandozeile auf                                                      |
 | 4.15 | **Offline:** Laptop-Hotspot einschalten (Windows: Mobiler Hotspot; Linux: NetworkManager „Hotspot“), Handy verbinden, Router aus | Kopplung/Verbindung wie oben funktioniert ohne Internet                                          |
 
+## 5. Einstellungen, Profile, Schlüsselbund, PATH-Programme (Schritt e)
+
+Konfigurationsordner: Linux `~/.config/dev.screencopy.app/`, Windows `%APPDATA%\dev.screencopy.app\`.
+
+| #    | Schritt                                                                                                   | Erwartung                                                                                                |
+| ---- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| 5.1  | „Spiegeln“: Profil „Akku sparen“ wählen                                                                   | Optionen springen auf 1024 px, 2 Mbit/s, 30 fps, Bildschirm aus, Ton aus                                 |
+| 5.2  | Eine Option ändern                                                                                        | Profil-Auswahl wechselt auf „Eigene Einstellungen“                                                       |
+| 5.3  | Namen „Test“ eingeben, „Als Profil speichern“                                                             | Meldung „Profil „Test“ gespeichert“, Profil ist ausgewählt                                               |
+| 5.4  | Nochmal „test“ speichern; dann einen Namen mit 41 Zeichen                                                 | Fehlermeldung mit Hinweis (Name vergeben bzw. zu lang)                                                   |
+| 5.5  | Spiegeln starten, App beenden, neu starten, „Spiegeln“ öffnen                                             | Zuletzt benutztes Profil und Optionen sind wieder da                                                     |
+| 5.6  | „Einstellungen“ → Sprache „English“, App neu starten                                                      | Oberfläche englisch; „Systemsprache“ folgt wieder dem System                                             |
+| 5.7  | `settings.json` öffnen                                                                                    | Enthält `"version": 1`, Optionen, Profile – **keine** IPs, Seriennummern oder Codes                      |
+| 5.8  | App beenden, in `settings.json` `"language": "fr"` eintragen, starten                                     | Hinweis „… zurückgesetzt: language“, restliche Einstellungen bleiben                                     |
+| 5.9  | App beenden, `settings.json` mit Unsinn überschreiben (`{kaputt`), starten                                | Hinweis „Datei war beschädigt …“, Datei `settings.corrupt-….json` liegt daneben                          |
+| 5.10 | App beenden, `"version": 99` eintragen, starten, Sprache ändern, beenden                                  | Hinweis „neuere Version“; Datei ist danach **unverändert**                                               |
+| 5.11 | Linux: `ls -l ~/.config/dev.screencopy.app/settings.json`                                                 | Rechte `-rw-------`                                                                                      |
+| 5.12 | WLAN-Gerät verbinden (Abschnitt 4), App neu starten, „WLAN-Kopplung“                                      | Gerät steht unter „Zuletzt verwendet“, Hinweis „Gespeichert im Schlüsselbund“                            |
+| 5.13 | Linux: Seahorse („Passwörter und Schlüssel“) bzw. Windows: Anmeldeinformationsverwaltung → Windows-Anm.   | Einträge „Screen Copy (recent-devices)“ und „(audit-key)“ bzw. `recent-devices.dev.screencopy.app` …     |
+| 5.14 | Linux ohne Schlüsselbund (z. B. `env -u DBUS_SESSION_BUS_ADDRESS screen-copy`)                            | Einstellungen: „Schlüsselbund nicht verfügbar …“ mit Abhilfe; „Zuletzt verwendet“ ist nach Neustart leer |
+| 5.15 | **PATH (nur eigener Build ohne `binaries:fetch`):** `adb`/`scrcpy` per Paketmanager installieren, starten | Gelber Kasten mit Pfaden, SHA-256 und Warnung; nichts startet vorher                                     |
+| 5.16 | Mit `sha256sum /usr/bin/adb` vergleichen, dann „Diesen Programmen vertrauen“                              | Geräteliste funktioniert, Statuszeile „(aus dem Systempfad, von dir bestätigt)“                          |
+| 5.17 | Zu altes scrcpy (z. B. Ubuntu-Paket 1.25) bestätigen                                                      | Meldung „scrcpy ist zu alt (gefunden: 1.25.0, benötigt: ab 2.4.0) …“                                     |
+| 5.18 | Nach 5.16 neu starten                                                                                     | Keine Rückfrage. Nach Update/Austausch der Datei: erneute Rückfrage mit Hinweis „unterscheiden sich …“   |
+| 5.19 | „Einstellungen“ → „Bestätigung widerrufen“, neu starten                                                   | Rückfrage erscheint wieder                                                                               |
+
 Weitere Abschnitte (Tray, Diagnose) folgen mit den jeweiligen Schritten.

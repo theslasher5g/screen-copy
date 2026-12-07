@@ -38,18 +38,68 @@ export type BinaryError =
   | { kind: 'missing'; file: string }
   | { kind: 'hash_mismatch'; file: string }
   | { kind: 'path_escape'; file: string }
-  | { kind: 'io'; file: string };
+  | { kind: 'io'; file: string }
+  | { kind: 'path_too_old'; program: string; found: string; required: string };
 
 export type Triple = [number, number, number];
+
+export type BinarySource = 'bundled' | 'path';
+
+export interface PathConfirmation {
+  state: 'needs_path_confirmation';
+  adbPath: string;
+  adbSha256: string;
+  scrcpyPath: string;
+  scrcpySha256: string;
+  /** Different files had been confirmed before (e.g. after an update). */
+  changed: boolean;
+}
 
 export type BackendStatus =
   | { state: 'initializing' }
   | { state: 'unavailable'; error: BinaryError }
+  | PathConfirmation
   | {
       state: 'ready';
       scrcpyVersion: string;
       adbVersion: { protocol: Triple; platformTools: Triple | null } | null;
+      source: BinarySource;
     };
+
+export type KeystoreStatus = 'checking' | 'available' | 'unavailable';
+export type Language = 'de' | 'en';
+export type BuiltinProfileId = 'fast' | 'best' | 'battery';
+
+export interface CustomProfile {
+  id: string;
+  name: string;
+  options: MirrorOptions;
+}
+
+export interface Settings {
+  version: number;
+  language: Language | null;
+  activeProfile: string | null;
+  lastOptions: MirrorOptions;
+  profiles: CustomProfile[];
+  pathBinaries: {
+    adb: { path: string; sha256: string };
+    scrcpy: { path: string; sha256: string };
+  } | null;
+}
+
+export type SettingsNotice =
+  | { kind: 'corrupt'; backedUp: boolean }
+  | { kind: 'too_new' }
+  | { kind: 'invalid_fields'; fields: string[] }
+  | { kind: 'migrated'; from: number };
+
+export interface SettingsView {
+  settings: Settings;
+  builtins: { id: BuiltinProfileId; options: MirrorOptions }[];
+  persistent: boolean;
+  notice: SettingsNotice | null;
+}
 
 export type InputMode = 'sdk' | 'uhid';
 
@@ -114,6 +164,10 @@ export type AppError =
   | { code: 'pairing_failed'; kind: PairFailure }
   | { code: 'connect_failed'; kind: ConnectFailure }
   | { code: 'not_wireless' }
+  | { code: 'settings_not_saved' }
+  | { code: 'path_binary_changed' }
+  | { code: 'path_binary_too_old'; program: string; found: string; required: string }
+  | { code: 'nothing_to_confirm' }
   | { code: 'internal' };
 
 export type PairFailure = 'wrong_code' | 'unreachable' | 'unknown';
@@ -184,8 +238,12 @@ export function defaultMirrorOptions(): Promise<MirrorOptions> {
   return invoke<MirrorOptions>('default_mirror_options');
 }
 
-export function startMirror(deviceId: string, options: MirrorOptions): Promise<void> {
-  return invoke('start_mirror', { deviceId, options });
+export function startMirror(
+  deviceId: string,
+  options: MirrorOptions,
+  profile: string | null,
+): Promise<void> {
+  return invoke('start_mirror', { deviceId, options, profile });
 }
 
 export function stopMirror(deviceId: string): Promise<void> {
@@ -249,4 +307,51 @@ export function onReconnect(cb: (e: ReconnectEvent) => void): Promise<UnlistenFn
   return listen<ReconnectEvent>('reconnect', (e) => {
     cb(e.payload);
   });
+}
+
+// Settings and profiles. The backend validates and stores them; the UI only
+// displays the returned state.
+export function getSettings(): Promise<SettingsView> {
+  return invoke<SettingsView>('get_settings');
+}
+
+export function setLanguage(language: Language | null): Promise<SettingsView> {
+  return invoke<SettingsView>('set_language', { language });
+}
+
+export function setMirrorSelection(
+  profile: string | null,
+  options: MirrorOptions,
+): Promise<SettingsView> {
+  return invoke<SettingsView>('set_mirror_selection', { profile, options });
+}
+
+export function saveProfile(
+  name: string,
+  options: MirrorOptions,
+): Promise<{ view: SettingsView; profile: CustomProfile }> {
+  return invoke('save_profile', { name, options });
+}
+
+export function deleteProfile(profileId: string): Promise<SettingsView> {
+  return invoke<SettingsView>('delete_profile', { profileId });
+}
+
+export function getKeystoreStatus(): Promise<KeystoreStatus> {
+  return invoke<KeystoreStatus>('keystore_status');
+}
+
+export function onKeystoreStatus(cb: (s: KeystoreStatus) => void): Promise<UnlistenFn> {
+  return listen<KeystoreStatus>('keystore-status', (e) => {
+    cb(e.payload);
+  });
+}
+
+/** Sends back the hashes that were shown, so only those exact files are trusted. */
+export function confirmPathBinaries(adbSha256: string, scrcpySha256: string): Promise<void> {
+  return invoke('confirm_path_binaries', { adbSha256, scrcpySha256 });
+}
+
+export function revokePathBinaries(): Promise<SettingsView> {
+  return invoke<SettingsView>('revoke_path_binaries');
 }
