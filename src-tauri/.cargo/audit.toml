@@ -1,0 +1,9 @@
+# cargo-audit configuration. Every ignored advisory must be justified here and
+# in SECURITY.md ("Ausnahmen bei Audit-Meldungen").
+[advisories]
+ignore = [
+  # chrono: "unmaintained" notice, not a vulnerability. chrono is only an
+  # optional dependency of serde_with (pulled in by tauri-utils) and is not
+  # compiled into the app (`cargo tree -i chrono --target all` prints nothing).
+  "RUSTSEC-2026-0543",
+]

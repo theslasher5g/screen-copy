@@ -1,0 +1,15 @@
+{
+  "app.title": "Screen Copy",
+  "nav.devices": "Devices",
+  "nav.mirror": "Mirror",
+  "nav.pairing": "Wi-Fi pairing",
+  "nav.settings": "Settings",
+  "nav.diagnostics": "Diagnostics",
+  "nav.help": "Set up phone",
+  "nav.label": "Main navigation",
+  "lang.label": "Language",
+  "page.devices.title": "Devices",
+  "page.devices.empty": "No devices found yet.",
+  "page.placeholder": "This section follows in a later step.",
+  "about.version": "Version {version}"
+}

@@ -1,0 +1,131 @@
+# Sicherheit und Bedrohungsmodell
+
+Leitprinzip: **Zero Trust**. Das Netzwerk, Eingaben, Konfigurationsdateien und die
+heruntergeladenen Binaries gelten als nicht vertrauenswürdig, bis sie geprüft sind.
+
+Dieses Dokument wird mit jedem Umsetzungsschritt ergänzt. Abschnitte mit „(geplant)“
+sind noch nicht umgesetzt.
+
+## Schwachstellen melden
+
+Bitte keine öffentlichen Issues für Sicherheitslücken. Nutze GitHub „Private
+vulnerability reporting“ in diesem Repository.
+
+## 1. Schutzgüter
+
+- Vollzugriff auf das Handy: adb hat Shell-Rechte, scrcpy sieht und steuert den Bildschirm.
+- Gespeicherte Gerätedaten (Name, IP, Port).
+- Der adb-Schlüssel des Laptops (`~/.android/adbkey`), mit dem das Handy dem Laptop vertraut.
+- Integrität der ausgeführten Programme (scrcpy, adb).
+
+## 2. Annahmen
+
+- Der Benutzer-Account auf dem Laptop und das Betriebssystem sind vertrauenswürdig.
+- Das Handy gehört dem Benutzer und wird von ihm entsperrt und bedient.
+- Das (W)LAN ist **nicht** vertrauenswürdig.
+- GitHub (Hosting der scrcpy-Releases) kann kompromittiert sein; deshalb gilt das Hash-Pinning.
+
+## 3. Angreifer
+
+| Angreifer                                  | Fähigkeiten                                                                                  |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| A1: Gerät im selben WLAN                   | mithören, Ports scannen, sich als Handy ausgeben, Verbindungen zu offenen adb-Ports aufbauen |
+| A2: manipulierte Lieferkette               | veränderte scrcpy-/adb-Downloads, bösartige npm-/crates-Pakete                               |
+| A3: bösartige Eingaben                     | präparierte Seriennummern/Gerätenamen aus `adb devices`, manipulierte Konfigurationsdatei    |
+| A4: lokale Schadsoftware ohne Admin-Rechte | liest Dateien des Benutzers (Logs, Config)                                                   |
+| A5: Inhalte im Webview                     | Versuch, über eingeschleuste Inhalte Prozesse zu starten                                     |
+
+## 4. Schutzmaßnahmen und Begründung
+
+### Netzwerk (A1)
+
+- **Nur USB oder Wireless Debugging mit Pairing.** Wireless Debugging (Android 11+) nutzt
+  TLS mit gegenseitiger Authentisierung nach dem Pairing-Code. `adb tcpip` öffnet dagegen
+  einen unverschlüsselten, unauthentifizierten Port am Handy. Die App bietet dafür keine
+  Funktion an und der Argument-Builder kann das Kommando nicht erzeugen.
+- **adb-Server nur auf localhost.** Die App startet den Server nie mit `-a` und setzt
+  `ADB_SERVER_SOCKET=tcp:127.0.0.1:5037` (geplant, Schritt b), damit er nicht im LAN lauscht.
+- Die App selbst öffnet keine Ports und macht keine Netzwerkzugriffe (keine Updates, keine
+  Telemetrie). Netzwerkverkehr entsteht nur durch adb zum Handy.
+
+### Prozessausführung (A3, A5)
+
+- **Kein `tauri-plugin-shell`.** Das Frontend kann keine Programme starten. Nur Rust-Code
+  startet adb/scrcpy über `std::process::Command` mit einem **Argument-Array**, nie über
+  eine Shell. Damit sind Shell-Injection und Argument-Verkettung ausgeschlossen.
+- Die „festen Argument-Muster“ sind als Rust-Typen umgesetzt (Newtypes für Seriennummer,
+  IP, Port, Pairing-Code; Enums für Optionen). Ungültige Werte lassen sich gar nicht erst
+  konstruieren. Das ist strenger und testbarer als Regex-Scopes in Capability-Dateien.
+- Alle Eingaben werden im Backend erneut validiert, auch wenn die UI schon prüft.
+- Werte aus adb-Ausgaben (Gerätename, Seriennummer) werden vor der Weiterverwendung geprüft.
+
+### Lieferkette (A2)
+
+- **Pinning von scrcpy 5.0.1 inkl. adb 37.0.1.** `src-tauri/binaries.lock.json` enthält den
+  Archiv-Hash (aus der offiziellen scrcpy-Doku des Tags) und den Hash jeder einzelnen Datei.
+  `scripts/fetch-binaries.mjs` bricht bei jeder Abweichung ab, lehnt Archiv-Einträge mit
+  `..`, absoluten Pfaden oder Symlinks ab und lädt nur von einer festen URL.
+- Die App prüft die Hashes **bei jedem Start** (geplant, Schritt c), nicht nur beim ersten:
+  Das kostet Millisekunden und erkennt auch spätere Manipulation.
+- **Binaries aus dem PATH** haben andere Hashes. Sie werden nur nach ausdrücklicher
+  Bestätigung durch den Benutzer genutzt, mit Warnung und Mindestversionsprüfung
+  (Entscheidung: Variante b).
+- Lockfiles (`package-lock.json`, `Cargo.lock`) sind eingecheckt; Versionen sind exakt
+  gepinnt. CI prüft mit `npm audit`, `cargo audit` und `cargo deny` (Advisories, Lizenzen,
+  Quellen nur crates.io). GitHub Actions sind auf Commit-SHAs gepinnt, der Token hat nur
+  Leserechte. Jedes Release enthält CycloneDX-SBOMs und `SHA256SUMS.txt`.
+
+### Webview (A5)
+
+- Strenge CSP: nur `'self'`, keine Inline-Skripte, keine Remote-Inhalte, `object-src 'none'`,
+  `frame-ancestors 'none'`. Keine Remote-URLs in der App.
+- Minimale Capabilities (`src-tauri/capabilities/main.json`): nur Event-Listen. Keine fs-,
+  http-, shell- oder opener-Plugins.
+- `freezePrototype` aktiv, `withGlobalTauri` aus, DevTools nur in Debug-Builds (Tauri-Feature
+  `devtools` ist nicht aktiviert).
+- ESLint verbietet `eval`, `new Function` und `dangerouslySetInnerHTML`. Übersetzungen werden
+  als Text gerendert, nie als HTML.
+
+### Daten im Ruhezustand (A4) (geplant, Schritt e/f)
+
+- Gespeicherte Geräte (Name, IP, Port) liegen im OS-Keystore (Windows Credential Manager,
+  Linux Secret Service). Ohne Keystore wird nichts Sensibles gespeichert und der Benutzer
+  wird informiert.
+- Pairing-Codes werden nie gespeichert (Einmal-Codes).
+- Das Audit-Log enthält nur Ereignis, Zeitpunkt und eine pseudonyme Geräte-ID
+  (HMAC-SHA-256 der Seriennummer mit einem lokalen Schlüssel aus dem Keystore) plus Modell,
+  keine IPs, keine Seriennummern, keine Inhalte. Rotation bei 1 MB, 5 Dateien.
+- Fehlermeldungen an die UI sind Fehlercodes mit übersetzten Texten; IPs, Seriennummern und
+  Pairing-Codes werden darin maskiert.
+
+### Sitzungen (geplant, Schritt f)
+
+- Jede Sitzung wird explizit gestartet. Maximale Sitzungsdauer (Standard 60 min) mit
+  Rückfrage 2 min vor Ablauf; zusätzlich Trennen nach X Minuten ohne Spiegelung und ohne
+  Bedienung der App. Beim Beenden der App werden alle Kindprozesse beendet und
+  WLAN-Verbindungen getrennt. Danach Hinweis, Wireless Debugging am Handy abzuschalten.
+- Bewusst **kein** systemweiter Eingabe-Hook zur Inaktivitätserkennung im scrcpy-Fenster:
+  Das wäre funktional ein Keylogger.
+
+## 5. Bekannte Restrisiken
+
+- **adb bedeutet Shell-Rechte.** Wer die adb-Verbindung kontrolliert, kann auf dem Handy
+  Apps installieren, Daten lesen und Eingaben auslösen. Gegenmaßnahme: Sitzungen kurz halten,
+  Wireless Debugging nach Gebrauch abschalten, USB-Debugging-Autorisierungen am Handy
+  regelmäßig widerrufen.
+- **Kompromittierter Laptop.** Gegen Schadsoftware mit den Rechten des Benutzers (oder Admin)
+  schützt die App nicht: Sie könnte adb direkt nutzen, Binaries tauschen (zwischen Prüfung
+  und Start, TOCTOU) oder den Keystore auslesen, solange der Benutzer angemeldet ist.
+- **adb-Schlüssel im Klartext.** adb speichert seinen privaten RSA-Schlüssel unverschlüsselt
+  unter `~/.android/adbkey`. Das liegt außerhalb der Kontrolle dieser App.
+- **Andere adb-Clients** (z. B. Android Studio) teilen sich denselben lokalen adb-Server.
+- **Kein Code-Signing** der Release-Builds bisher. Prüfe die SHA-256-Prüfsummen.
+- **Lokale Prozesse** können den adb-Server auf `127.0.0.1:5037` ebenfalls erreichen
+  (Eigenschaft von adb).
+- Das scrcpy-Fenster ist ein eigener Prozess; was dort angezeigt wird, kontrolliert die App nicht.
+
+## 6. Ausnahmen bei Audit-Meldungen
+
+| ID                | Paket         | Art                                 | Begründung                                                                                                                                                                                                                                    |
+| ----------------- | ------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RUSTSEC-2026-0543 | chrono 0.4.45 | „unmaintained“, keine Schwachstelle | Nur optionale Abhängigkeit von `serde_with` (über `tauri-utils`), wird nicht kompiliert (`cargo tree -i chrono --target all` ist leer). Nur in `cargo audit` ignoriert, da es nur das Lockfile liest; `cargo deny` sieht das Paket gar nicht. |

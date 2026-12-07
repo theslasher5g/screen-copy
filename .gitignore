@@ -1,0 +1,11 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+# Downloaded third-party binaries are never committed; they are fetched and
+# verified against binaries.lock.json by scripts/fetch-binaries.mjs.
+src-tauri/resources/binaries/
+.cache/
+*.log
+.env
+.env.*

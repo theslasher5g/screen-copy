@@ -1,0 +1,8 @@
+{
+  "bundle": {
+    "resources": {
+      "resources/binaries/linux-x86_64/": "binaries/",
+      "resources/binaries/linux-x86_64.manifest.json": "binaries/manifest.json"
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "app.title": "Screen Copy",
+  "nav.devices": "Geräte",
+  "nav.mirror": "Spiegeln",
+  "nav.pairing": "WLAN-Kopplung",
+  "nav.settings": "Einstellungen",
+  "nav.diagnostics": "Diagnose",
+  "nav.help": "Handy einrichten",
+  "nav.label": "Hauptnavigation",
+  "lang.label": "Sprache",
+  "page.devices.title": "Geräte",
+  "page.devices.empty": "Noch keine Geräte gefunden.",
+  "page.placeholder": "Dieser Bereich folgt in einem späteren Schritt.",
+  "about.version": "Version {version}"
+}

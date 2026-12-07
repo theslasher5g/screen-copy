@@ -1,0 +1,38 @@
+[package]
+name = "screen-copy"
+version = "0.1.0"
+description = "Secure desktop front-end for scrcpy/adb"
+authors = ["screen-copy contributors"]
+license = "MIT"
+edition = "2021"
+rust-version = "1.92"
+publish = false
+
+[lib]
+name = "screen_copy_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "=2.8.0", features = [] }
+
+[dependencies]
+# No "devtools" feature: the inspector is only available in debug builds.
+tauri = { version = "=2.13.0", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+expect_used = "warn"
+dbg_macro = "deny"

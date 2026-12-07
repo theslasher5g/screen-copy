@@ -1,0 +1,140 @@
+/* Dark by default; colours chosen for WCAG AA contrast (>= 4.5:1 for text). */
+:root {
+  --bg: #121417;
+  --surface: #1c1f24;
+  --surface-2: #262a31;
+  --text: #e8eaed;
+  --muted: #a9b0bb;
+  --accent: #7cb7ff;
+  --danger: #ff8a80;
+  --ok: #8be28b;
+  --warn: #ffd166;
+  --focus: #ffd166;
+  --radius: 8px;
+  color-scheme: dark;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    Ubuntu,
+    sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--bg);
+}
+
+@media (prefers-color-scheme: light) {
+  :root.follow-system {
+    --bg: #f6f7f9;
+    --surface: #ffffff;
+    --surface-2: #eceef2;
+    --text: #15181c;
+    --muted: #4a525e;
+    --accent: #0b5cad;
+    --danger: #b3261e;
+    --ok: #1e6b1e;
+    --warn: #7a5600;
+    --focus: #0b5cad;
+    color-scheme: light;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  min-height: 100vh;
+}
+
+.sidebar {
+  background: var(--surface);
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.sidebar ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.brand {
+  font-size: 1.1rem;
+  margin: 0;
+}
+
+.nav-item {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  color: var(--text);
+  border: 0;
+  border-radius: var(--radius);
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+  cursor: pointer;
+}
+
+.nav-item:hover {
+  background: var(--surface-2);
+}
+
+.nav-item[aria-current='page'] {
+  background: var(--surface-2);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.sidebar-footer {
+  margin-top: auto;
+  font-size: 0.9rem;
+}
+
+select,
+input,
+button {
+  font: inherit;
+}
+
+select,
+input {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--muted);
+  border-radius: 6px;
+  padding: 0.25rem 0.5rem;
+}
+
+.content {
+  padding: 1.5rem 2rem;
+}
+
+.muted {
+  color: var(--muted);
+}
