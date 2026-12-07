@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  disconnectDevice,
   isAppError,
   refreshDevices,
   type AppError,
@@ -25,6 +26,18 @@ export function DevicesPage({ devices, sessions, error, os, ready, selectedId, o
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [refreshError, setRefreshError] = useState<AppError | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+
+  const disconnect = (id: string) => {
+    setRefreshError(null);
+    disconnectDevice(id)
+      .then(() => {
+        setInfo(t('wifi.disconnected'));
+      })
+      .catch((e: unknown) => {
+        setRefreshError(isAppError(e) ? e : { code: 'internal' });
+      });
+  };
 
   const refresh = () => {
     setBusy(true);
@@ -49,6 +62,11 @@ export function DevicesPage({ devices, sessions, error, os, ready, selectedId, o
         </button>
       </div>
 
+      {info && (
+        <p role="status" className="notice notice-ok">
+          {info}
+        </p>
+      )}
       {shownError && (
         <p role="alert" className="notice notice-danger">
           {errorMessage(t, shownError)}
@@ -104,6 +122,17 @@ export function DevicesPage({ devices, sessions, error, os, ready, selectedId, o
                     >
                       {selected ? t('page.devices.selected') : t('page.devices.select')}
                     </button>
+                    {d.connection === 'wifi' && (
+                      <button
+                        type="button"
+                        className="btn btn-small btn-ghost btn-gap"
+                        onClick={() => {
+                          disconnect(d.id);
+                        }}
+                      >
+                        {t('wifi.disconnect')}
+                      </button>
+                    )}
                   </td>
                 </tr>
               );

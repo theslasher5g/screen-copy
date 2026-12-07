@@ -1,6 +1,7 @@
 //! Pure domain logic: no I/O, no processes, fully unit-tested.
 
 pub mod adb_parser;
+pub mod adb_wifi;
 pub mod backoff;
 pub mod connection_fsm;
 pub mod errors;

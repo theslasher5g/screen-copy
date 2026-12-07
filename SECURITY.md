@@ -46,6 +46,26 @@ vulnerability reporting“ in diesem Repository.
 - **adb-Server nur auf localhost.** Die App startet den Server nie mit `-a` und setzt
   `ADB_SERVER_SOCKET=tcp:localhost:5037`, damit er nicht im LAN lauscht (geprüft: der Server
   lauscht auf `127.0.0.1:5037`).
+- **Nur lokale Netze.** Für WLAN-Kopplung und -Verbindung akzeptiert die App nur private
+  Adressen (RFC 1918, Link-Local, CGNAT 100.64/10, IPv6 ULA/fe80) und Ports ≥ 1024. Damit
+  kann ein untergeschobener Wert (z. B. aus der Zwischenablage) adb nicht dazu bringen, eine
+  Verbindung ins Internet aufzubauen.
+- **Pairing-Code nie in der Kommandozeile.** `adb pair` bekommt den Code über stdin, nicht als
+  Argument. Kommandozeilen sind für andere lokale Prozesse sichtbar (`ps`, Task-Manager).
+  Der Code liegt im Speicher in `Zeroizing`-Puffern, wird nach Gebrauch überschrieben, nie
+  gespeichert und im Formular sofort geleert.
+- **mDNS-Ankündigungen sind nicht vertrauenswürdig.** Jedes Gerät im WLAN kann einen
+  Wireless-Debugging-Dienst ankündigen. Das ist unkritisch, weil adb beim Verbinden per TLS
+  prüft, dass die Gegenstelle der gekoppelte Schlüssel ist; ein Fremdgerät kann sich also
+  nicht als gekoppeltes Handy ausgeben. Koppeln mit einem Fremdgerät setzt den Code voraus,
+  den nur das Handy anzeigt. Die UI zeigt gefundene Dienste nur mit maskierter Adresse und
+  opaker ID an; die echte Adresse bleibt im Backend.
+- **Wiederverbindung begrenzt:** höchstens 5 Versuche mit Backoff (1, 2, 4, 8, 16 s), nur zu
+  Zielen, mit denen sich der Benutzer in dieser Sitzung selbst verbunden hat.
+- **WLAN-Verbindungen werden beim Beenden getrennt** (`adb disconnect`), damit keine
+  adb-Verbindung zum Handy über das Ende der App hinaus offen bleibt.
+- Die Liste der zuletzt verwendeten Geräte liegt bis Schritt e nur im Arbeitsspeicher (sie
+  wird ab dann im OS-Keystore gespeichert, siehe unten).
 - Die App selbst öffnet keine Ports und macht keine Netzwerkzugriffe (keine Updates, keine
   Telemetrie). Netzwerkverkehr entsteht nur durch adb zum Handy.
 

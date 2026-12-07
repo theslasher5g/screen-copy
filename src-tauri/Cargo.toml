@@ -25,6 +25,7 @@ thiserror = "2"
 sha2 = "0.11"
 hmac = "0.13"
 getrandom = "0.4"
+zeroize = "1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 rustix = { version = "1", features = ["process"] }

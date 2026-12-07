@@ -5,10 +5,6 @@ use std::time::Duration;
 /// Maximum number of automatic reconnect attempts before giving up.
 pub const MAX_RECONNECT_ATTEMPTS: u8 = 5;
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "used by Wi-Fi reconnect in step d")
-)]
 /// Delay before attempt `n` (1-based): 1, 2, 4, 8, 16 s.
 pub fn reconnect_delay(attempt: u8) -> Duration {
     let exp = u32::from(attempt.clamp(1, MAX_RECONNECT_ATTEMPTS)) - 1;

@@ -18,7 +18,7 @@ export function errorMessage(t: T, err: AppError): string {
     case 'unknown_device':
       return t('error.unknown_device');
     case 'invalid_input':
-      return t('error.invalid_input');
+      return fieldMessage(t, err.field);
     case 'device_not_ready':
       return t('error.device_not_ready');
     case 'mirror_already_running':
@@ -27,6 +27,12 @@ export function errorMessage(t: T, err: AppError): string {
       return t('error.mirror_not_running');
     case 'scrcpy_not_startable':
       return t('error.scrcpy_not_startable');
+    case 'pairing_failed':
+      return t(`error.pairing_failed.${err.kind}`);
+    case 'connect_failed':
+      return t(`error.connect_failed.${err.kind}`);
+    case 'not_wireless':
+      return t('error.not_wireless');
     case 'internal':
       return t('error.internal');
   }
@@ -89,5 +95,18 @@ export function connStateLabel(t: T, s: ConnState): string {
       return t(`conn.error.${s.reason}`);
     default:
       return t(`conn.${s.state}`);
+  }
+}
+
+function fieldMessage(t: T, field: string): string {
+  switch (field) {
+    case 'ip':
+      return t('error.field.ip');
+    case 'port':
+      return t('error.field.port');
+    case 'pairingCode':
+      return t('error.field.pairing_code');
+    default:
+      return t('error.invalid_input');
   }
 }

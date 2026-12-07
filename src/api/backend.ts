@@ -111,7 +111,35 @@ export type AppError =
   | { code: 'mirror_already_running' }
   | { code: 'mirror_not_running' }
   | { code: 'scrcpy_not_startable' }
+  | { code: 'pairing_failed'; kind: PairFailure }
+  | { code: 'connect_failed'; kind: ConnectFailure }
+  | { code: 'not_wireless' }
   | { code: 'internal' };
+
+export type PairFailure = 'wrong_code' | 'unreachable' | 'unknown';
+export type ConnectFailure = 'refused' | 'unreachable' | 'not_paired' | 'unknown';
+
+export interface PairResult {
+  connected: boolean;
+}
+
+export interface DiscoveredView {
+  id: string;
+  kind: 'pairing' | 'connect';
+  hint: string;
+}
+
+export interface RecentView {
+  id: string;
+  name: string | null;
+  hint: string;
+  lastUsed: number;
+}
+
+export type ReconnectEvent =
+  | { kind: 'retrying'; deviceId: string; nextAttempt: number }
+  | { kind: 'reconnected'; deviceId: string }
+  | { kind: 'exhausted'; deviceId: string };
 
 export interface DevicesEvent {
   devices: DeviceView[];
@@ -176,6 +204,49 @@ export function onSessionsChanged(cb: (s: SessionView[]) => void): Promise<Unlis
 
 export function onMirrorEnded(cb: (e: MirrorEndedEvent) => void): Promise<UnlistenFn> {
   return listen<MirrorEndedEvent>('mirror-ended', (e) => {
+    cb(e.payload);
+  });
+}
+
+// Wireless debugging. The pairing code is sent once and never stored by the UI.
+export function pairDevice(host: string, port: number, code: string): Promise<PairResult> {
+  return invoke<PairResult>('pair_device', { host, port, code });
+}
+
+export function pairDiscovered(serviceId: string, code: string): Promise<PairResult> {
+  return invoke<PairResult>('pair_discovered', { serviceId, code });
+}
+
+export function connectDevice(host: string, port: number): Promise<void> {
+  return invoke('connect_device', { host, port });
+}
+
+export function connectDiscovered(serviceId: string): Promise<void> {
+  return invoke('connect_discovered', { serviceId });
+}
+
+export function discoverDevices(): Promise<DiscoveredView[]> {
+  return invoke<DiscoveredView[]>('discover_devices');
+}
+
+export function disconnectDevice(deviceId: string): Promise<void> {
+  return invoke('disconnect_device', { deviceId });
+}
+
+export function recentDevices(): Promise<RecentView[]> {
+  return invoke<RecentView[]>('recent_devices');
+}
+
+export function connectRecent(recentId: string): Promise<void> {
+  return invoke('connect_recent', { recentId });
+}
+
+export function forgetRecent(recentId: string): Promise<void> {
+  return invoke('forget_recent', { recentId });
+}
+
+export function onReconnect(cb: (e: ReconnectEvent) => void): Promise<UnlistenFn> {
+  return listen<ReconnectEvent>('reconnect', (e) => {
     cb(e.payload);
   });
 }

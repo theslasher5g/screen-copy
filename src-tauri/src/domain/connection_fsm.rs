@@ -39,13 +39,6 @@ pub enum ConnState {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "search/pairing/reconnect events are emitted from step d on"
-    )
-)]
 pub enum ConnEvent {
     StartSearch,
     SearchTimeout,

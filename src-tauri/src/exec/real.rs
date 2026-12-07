@@ -5,7 +5,7 @@ use crate::infra::binaries::BinarySet;
 use crate::platform;
 use std::collections::VecDeque;
 use std::ffi::OsString;
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
@@ -118,6 +118,38 @@ impl ProcessRunner for RealRunner {
             code: status.code(),
             stdout,
             stderr,
+        })
+    }
+
+    fn run_with_stdin(
+        &self,
+        program: Program,
+        args: &[OsString],
+        input: &[u8],
+        timeout: Duration,
+    ) -> Result<ExecOutput, ExecError> {
+        let mut cmd = self.command(program, args);
+        cmd.stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut child = self.spawner.spawn(cmd)?;
+        if let Some(mut stdin) = child.stdin.take() {
+            // Small payload: fits into the pipe buffer, cannot block. Dropping
+            // `stdin` closes the pipe so the child sees EOF.
+            if let Err(e) = stdin.write_all(input) {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(ExecError::Io(e.kind()));
+            }
+        }
+        let stdout = child.stdout.take().map(spawn_reader);
+        let stderr = child.stderr.take().map(spawn_reader);
+        let status = wait_with_timeout(&mut child, timeout)?;
+        Ok(ExecOutput {
+            success: status.success(),
+            code: status.code(),
+            stdout: stdout.map(join_reader).unwrap_or_default(),
+            stderr: stderr.map(join_reader).unwrap_or_default(),
         })
     }
 

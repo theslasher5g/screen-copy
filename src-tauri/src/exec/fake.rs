@@ -12,6 +12,7 @@ pub type Call = (Program, Vec<String>);
 #[derive(Default)]
 pub struct FakeRunner {
     calls: Mutex<Vec<Call>>,
+    stdin: Mutex<Vec<Vec<u8>>>,
     queue: Mutex<VecDeque<Result<ExecOutput, ExecError>>>,
     children: Mutex<VecDeque<Result<FakeChildCtl, ExecError>>>,
 }
@@ -125,6 +126,11 @@ impl FakeRunner {
         }
     }
 
+    /// Everything written to stdin, per `run_with_stdin` call.
+    pub fn stdin_inputs(&self) -> Vec<Vec<u8>> {
+        self.stdin.lock().map(|s| s.clone()).unwrap_or_default()
+    }
+
     pub fn calls(&self) -> Vec<Call> {
         self.calls.lock().map(|c| c.clone()).unwrap_or_default()
     }
@@ -155,6 +161,19 @@ impl ProcessRunner for FakeRunner {
             .ok()
             .and_then(|mut q| q.pop_front())
             .unwrap_or_else(|| Self::fail(1, "fake: no response configured"))
+    }
+
+    fn run_with_stdin(
+        &self,
+        program: Program,
+        args: &[OsString],
+        input: &[u8],
+        timeout: Duration,
+    ) -> Result<ExecOutput, ExecError> {
+        if let Ok(mut s) = self.stdin.lock() {
+            s.push(input.to_vec());
+        }
+        self.run(program, args, timeout)
     }
 
     fn spawn(

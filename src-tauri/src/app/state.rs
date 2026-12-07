@@ -2,11 +2,22 @@
 
 use crate::domain::adb_parser::AdbVersion;
 use crate::infra::binaries::{BinaryError, BinarySet};
+use crate::service::connection::ConnectionService;
 use crate::service::devices::DeviceService;
-use crate::service::mirror::MirrorService;
+use crate::service::recent::RecentDevices;
+use crate::service::wifi::WifiService;
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
+
+/// All backend services, available once the binaries are verified.
+#[derive(Clone)]
+pub struct Services {
+    pub devices: Arc<DeviceService>,
+    pub conn: Arc<ConnectionService>,
+    pub wifi: Arc<WifiService>,
+    pub recent: Arc<RecentDevices>,
+}
 
 pub enum Backend {
     Initializing,
@@ -14,8 +25,7 @@ pub enum Backend {
     Ready {
         binaries: BinarySet,
         adb_version: Option<AdbVersion>,
-        devices: Arc<DeviceService>,
-        mirror: Arc<MirrorService>,
+        services: Services,
     },
 }
 
@@ -66,18 +76,9 @@ impl AppState {
         }
     }
 
-    pub fn devices(&self) -> Option<Arc<DeviceService>> {
+    pub fn services(&self) -> Option<Services> {
         match self.backend.read().as_deref() {
-            Ok(Backend::Ready { devices, .. }) => Some(devices.clone()),
-            _ => None,
-        }
-    }
-
-    pub fn services(&self) -> Option<(Arc<DeviceService>, Arc<MirrorService>)> {
-        match self.backend.read().as_deref() {
-            Ok(Backend::Ready {
-                devices, mirror, ..
-            }) => Some((devices.clone(), mirror.clone())),
+            Ok(Backend::Ready { services, .. }) => Some(services.clone()),
             _ => None,
         }
     }
@@ -86,13 +87,17 @@ impl AppState {
         self.stop.load(Ordering::SeqCst)
     }
 
-    /// Called on app exit: stops the poller and terminates every scrcpy
-    /// process (clean shutdown first, then kill). Later steps also disconnect
-    /// Wi-Fi devices here.
+    /// Called on app exit: stops the background threads, terminates every
+    /// scrcpy process (clean shutdown first, then kill) and disconnects all
+    /// Wi-Fi devices this app connected.
     pub fn shutdown(&self) {
         self.stop.store(true, Ordering::SeqCst);
-        if let Some((_, mirror)) = self.services() {
-            mirror.stop_all();
+        if let Some(s) = self.services() {
+            s.conn.stop_all();
+            for serial in s.conn.wifi_serials() {
+                let _ = s.wifi.disconnect(&serial);
+                s.conn.disconnect(&serial);
+            }
         }
     }
 }

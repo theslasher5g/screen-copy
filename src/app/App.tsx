@@ -8,11 +8,13 @@ import {
   onBackendStatus,
   onDevicesChanged,
   onMirrorEnded,
+  onReconnect,
   onSessionsChanged,
   type AppError,
   type BackendStatus,
   type DeviceView,
   type MirrorEndedEvent,
+  type ReconnectEvent,
   type MirrorOptions,
   type Os,
   type SessionView,
@@ -20,6 +22,7 @@ import {
 import { FALLBACK_OPTIONS } from './mirrorOptions';
 import { mirrorEndMessage } from './messages';
 import { MirrorPage } from '../pages/MirrorPage';
+import { PairingPage } from '../pages/PairingPage';
 import { BackendBanner } from '../components/BackendBanner';
 import { DevicesPage } from '../pages/DevicesPage';
 import { I18nContext, translate, type I18n, type Lang, type MessageKey } from '../i18n';
@@ -47,6 +50,7 @@ export function App() {
   const [sessions, setSessions] = useState<SessionView[]>([]);
   const [options, setOptions] = useState<MirrorOptions>(FALLBACK_OPTIONS);
   const [ended, setEnded] = useState<MirrorEndedEvent | null>(null);
+  const [reconnect, setReconnect] = useState<ReconnectEvent | null>(null);
 
   const i18n = useMemo<I18n>(
     () => ({ lang, setLang, t: (key, params) => translate(lang, key, params) }),
@@ -79,6 +83,7 @@ export function App() {
     keep(onBackendStatus(setStatus));
     keep(onSessionsChanged(setSessions));
     keep(onMirrorEnded(setEnded));
+    keep(onReconnect(setReconnect));
 
     getAppInfo()
       .then((info) => {
@@ -172,6 +177,8 @@ export function App() {
               onOptionsChange={setOptions}
               ready={status.state === 'ready'}
             />
+          ) : page === 'pairing' ? (
+            <PairingPage ready={status.state === 'ready'} />
           ) : (
             <section>
               <h2>{t(PAGES.find((p) => p.id === page)?.label ?? 'nav.devices')}</h2>
@@ -180,6 +187,27 @@ export function App() {
           )}
         </main>
       </div>
+      {reconnect && !ended && (
+        <div
+          className={`toast ${reconnect.kind === 'exhausted' ? 'toast-danger' : ''}`}
+          role={reconnect.kind === 'exhausted' ? 'alert' : 'status'}
+        >
+          {reconnect.kind === 'retrying'
+            ? t('reconnect.retrying', { attempt: reconnect.nextAttempt })
+            : reconnect.kind === 'reconnected'
+              ? t('reconnect.ok')
+              : t('reconnect.exhausted')}
+          <button
+            type="button"
+            className="btn btn-small"
+            onClick={() => {
+              setReconnect(null);
+            }}
+          >
+            OK
+          </button>
+        </div>
+      )}
       {ended && (
         <div
           className={`toast ${ended.end.reason === 'failed' ? 'toast-danger' : ''}`}

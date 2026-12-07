@@ -34,8 +34,27 @@ pub enum AppError {
     MirrorNotRunning,
     #[error("scrcpy could not be started")]
     ScrcpyNotStartable,
+    /// `adb pair` failed; `kind` selects the explanation.
+    #[error("pairing failed")]
+    PairingFailed { kind: PairFailure },
+    /// `adb connect` failed.
+    #[error("connect failed")]
+    ConnectFailed {
+        kind: crate::domain::adb_wifi::ConnectFailure,
+    },
+    /// The action only applies to Wi-Fi devices.
+    #[error("not a wireless device")]
+    NotWireless,
     #[error("internal error")]
     Internal,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PairFailure {
+    WrongCode,
+    Unreachable,
+    Unknown,
 }
 
 impl AppError {

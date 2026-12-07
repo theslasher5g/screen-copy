@@ -25,6 +25,16 @@ describe('messages', () => {
       { code: 'mirror_already_running' },
       { code: 'mirror_not_running' },
       { code: 'scrcpy_not_startable' },
+      { code: 'pairing_failed', kind: 'wrong_code' },
+      { code: 'pairing_failed', kind: 'unreachable' },
+      { code: 'pairing_failed', kind: 'unknown' },
+      { code: 'connect_failed', kind: 'refused' },
+      { code: 'connect_failed', kind: 'unreachable' },
+      { code: 'connect_failed', kind: 'not_paired' },
+      { code: 'connect_failed', kind: 'unknown' },
+      { code: 'not_wireless' },
+      { code: 'invalid_input', field: 'port' },
+      { code: 'invalid_input', field: 'pairingCode' },
       { code: 'internal' },
     ];
     for (const e of errors) {

@@ -61,6 +61,17 @@ pub trait ProcessRunner: Send + Sync {
         timeout: Duration,
     ) -> Result<ExecOutput, ExecError>;
 
+    /// Like [`ProcessRunner::run`], but writes `input` to the child's stdin
+    /// (used for secrets such as the pairing code, so they never appear in
+    /// the process list).
+    fn run_with_stdin(
+        &self,
+        program: Program,
+        args: &[OsString],
+        input: &[u8],
+        timeout: Duration,
+    ) -> Result<ExecOutput, ExecError>;
+
     /// Starts a long-running program (never through a shell).
     fn spawn(
         &self,

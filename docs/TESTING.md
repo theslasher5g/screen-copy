@@ -60,4 +60,28 @@ Voraussetzung: Handy per USB verbunden und autorisiert (Abschnitt 2).
 | 3.13 | **Absturz-Test Windows:** Task-Manager → „Screen Copy“ → Task beenden         | scrcpy-Fenster schließt sich, kein `scrcpy.exe` mehr im Task-Manager                                                  |
 | 3.14 | Zwei Geräte (falls vorhanden) nacheinander starten                            | Beide spiegeln gleichzeitig, Stoppen betrifft nur das gewählte                                                        |
 
-Weitere Abschnitte (WLAN, Tray, Diagnose) folgen mit den jeweiligen Schritten.
+## 4. WLAN-Kopplung und Wiederverbindung (Schritt d)
+
+Voraussetzung: Laptop und Handy im selben WLAN (oder Handy im Hotspot des Laptops), USB-Kabel
+abgezogen. Am Handy: Einstellungen → System → Entwickleroptionen → **Kabelloses Debugging**
+einschalten und antippen.
+
+| #    | Schritt                                                                                                                          | Erwartung                                                                                        |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| 4.1  | Handy: „Gerät über einen Kopplungscode koppeln“. App: Seite „WLAN-Kopplung“, „Suchen“                                            | Eintrag „Kopplung“ mit maskierter Adresse (z. B. `•••(ip)`), keine volle IP sichtbar             |
+| 4.2  | Den 6-stelligen Code vom Handy in das Feld neben dem Eintrag tippen, „Koppeln“                                                   | Meldung „Gekoppelt und verbunden“; das Gerät erscheint auf „Geräte“ als WLAN, Status „Verbunden“ |
+| 4.3  | Manuell: IP und Port aus dem Kopplungsdialog (z. B. `192.168.1.20:37123` in das IP-Feld einfügen) + Code                         | Port-Feld wird automatisch gefüllt; Kopplung wie 4.2; Code-Feld ist danach leer                  |
+| 4.4  | Falschen Code eingeben                                                                                                           | Meldung „Kopplungscode falsch …“ mit nächstem Schritt                                            |
+| 4.5  | Öffentliche IP (z. B. `8.8.8.8`) oder Port `80` eingeben                                                                         | Feld rot markiert, Button deaktiviert                                                            |
+| 4.6  | „Verbinden“-Formular: IP + Port von der Hauptseite „Kabelloses Debugging“ (nicht der Kopplungsport)                              | „Verbunden“                                                                                      |
+| 4.7  | Spiegeln über WLAN starten (Abschnitt 3)                                                                                         | Funktioniert, ggf. mit „Akku sparen“-ähnlichen Werten flüssiger                                  |
+| 4.8  | Am Handy kabelloses Debugging aus- und nach ca. 5 s wieder einschalten                                                           | Hinweis „Verbindung verloren – Versuch n/5 …“, dann „Wieder verbunden“                           |
+| 4.9  | Kabelloses Debugging aus und aus lassen                                                                                          | Nach 5 Versuchen (~30 s) rote Meldung „Wiederverbindung fehlgeschlagen …“, Status „Fehler“       |
+| 4.10 | Liste „Zuletzt verwendet“: „Verbinden“ (kabelloses Debugging wieder an)                                                          | Verbindung ohne neue Kopplung                                                                    |
+| 4.11 | „Vergessen“                                                                                                                      | Eintrag verschwindet                                                                             |
+| 4.12 | Seite „Geräte“: „Trennen“ beim WLAN-Gerät                                                                                        | Gerät verschwindet, Hinweis, kabelloses Debugging am Handy abzuschalten; **kein** Reconnect      |
+| 4.13 | Mit WLAN-Gerät verbunden, App beenden; dann `adb devices` (gebündeltes adb)                                                      | Gerät ist nicht mehr gelistet                                                                    |
+| 4.14 | Kopplungsdialog öffnen, während der Kopplung `ps aux \| grep "adb pair"` (Linux)                                                 | Der Code taucht in keiner Kommandozeile auf                                                      |
+| 4.15 | **Offline:** Laptop-Hotspot einschalten (Windows: Mobiler Hotspot; Linux: NetworkManager „Hotspot“), Handy verbinden, Router aus | Kopplung/Verbindung wie oben funktioniert ohne Internet                                          |
+
+Weitere Abschnitte (Tray, Diagnose) folgen mit den jeweiligen Schritten.

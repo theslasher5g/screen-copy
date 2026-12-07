@@ -82,6 +82,8 @@ pub fn child_env(binaries_dir: &Path, adb_path: &Path) -> Vec<(OsString, OsStrin
         .filter_map(|k| std::env::var_os(k).map(|v| (OsString::from(k), v)))
         .collect();
     env.push(("ADB_SERVER_SOCKET".into(), ADB_SERVER_SOCKET.into()));
+    // Built-in mDNS discovery (needed to find the phone's changing port).
+    env.push(("ADB_MDNS_OPENSCREEN".into(), "1".into()));
     // scrcpy uses $ADB to find adb: point it at the verified binary.
     env.push(("ADB".into(), adb_path.as_os_str().to_owned()));
     env.push(("PATH".into(), minimal_path(binaries_dir)));
@@ -141,7 +143,7 @@ mod tests {
         let allowed: Vec<&str> = PASSTHROUGH_ENV
             .iter()
             .copied()
-            .chain(["ADB_SERVER_SOCKET", "ADB", "PATH"])
+            .chain(["ADB_SERVER_SOCKET", "ADB_MDNS_OPENSCREEN", "ADB", "PATH"])
             .collect();
         for (k, _) in &env {
             let k = k.to_string_lossy();

@@ -21,6 +21,15 @@ pub fn run() {
             commands::start_mirror,
             commands::stop_mirror,
             commands::sessions,
+            commands::pair_device,
+            commands::pair_discovered,
+            commands::connect_device,
+            commands::connect_discovered,
+            commands::discover_devices,
+            commands::disconnect_device,
+            commands::recent_devices,
+            commands::connect_recent,
+            commands::forget_recent,
         ])
         .setup(|app| {
             let state = app.state::<Arc<AppState>>().inner().clone();
