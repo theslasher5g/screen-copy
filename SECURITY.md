@@ -44,7 +44,8 @@ vulnerability reporting“ in diesem Repository.
   einen unverschlüsselten, unauthentifizierten Port am Handy. Die App bietet dafür keine
   Funktion an und der Argument-Builder kann das Kommando nicht erzeugen.
 - **adb-Server nur auf localhost.** Die App startet den Server nie mit `-a` und setzt
-  `ADB_SERVER_SOCKET=tcp:127.0.0.1:5037` (geplant, Schritt b), damit er nicht im LAN lauscht.
+  `ADB_SERVER_SOCKET=tcp:localhost:5037`, damit er nicht im LAN lauscht (geprüft: der Server
+  lauscht auf `127.0.0.1:5037`).
 - Die App selbst öffnet keine Ports und macht keine Netzwerkzugriffe (keine Updates, keine
   Telemetrie). Netzwerkverkehr entsteht nur durch adb zum Handy.
 
@@ -57,7 +58,23 @@ vulnerability reporting“ in diesem Repository.
   IP, Port, Pairing-Code; Enums für Optionen). Ungültige Werte lassen sich gar nicht erst
   konstruieren. Das ist strenger und testbarer als Regex-Scopes in Capability-Dateien.
 - Alle Eingaben werden im Backend erneut validiert, auch wenn die UI schon prüft.
-- Werte aus adb-Ausgaben (Gerätename, Seriennummer) werden vor der Weiterverwendung geprüft.
+- Werte aus adb-Ausgaben (Gerätename, Seriennummer) werden vor der Weiterverwendung geprüft:
+  Seriennummern nur `[A-Za-z0-9._:[]-]`, max. 128 Zeichen, nie mit `-` am Anfang (kann nicht
+  als Option missverstanden werden). Unbekannte Zeilen werden verworfen.
+- **Opake Geräte-IDs.** Die UI bekommt keine Seriennummern, sondern eine ID
+  (HMAC-SHA-256 der Seriennummer mit einem zufälligen Schlüssel pro App-Start) und eine
+  maskierte Kennung (`•••D4E5`, `•••(ip)`). Befehle aus der UI nennen nur diese ID; das
+  Backend löst sie gegen die selbst geparste Geräteliste auf. Beliebige Strings aus dem
+  Webview erreichen adb so nie.
+- **Bereinigte Umgebung für Kindprozesse.** adb/scrcpy laufen mit `env_clear()` und einer
+  festen Positivliste (z. B. `HOME`, `DISPLAY`, `XDG_RUNTIME_DIR`). `PATH` wird auf den
+  Binaries-Ordner und Systemordner gesetzt, `ADB` zeigt auf das geprüfte adb. Variablen wie
+  `ADB_VENDOR_KEYS`, `ANDROID_ADB_SERVER_ADDRESS` oder `LD_PRELOAD` werden nicht vererbt.
+  Jeder Aufruf hat ein hartes Timeout; danach wird der Prozess beendet und eingesammelt
+  (kein Zombie). Die Ausgabe wird auf 1 MB begrenzt.
+- Fehlertexte von adb werden vor der Anzeige bereinigt: IPv4/IPv6-Adressen (auch mit Port
+  oder `tcp:`-Präfix), mDNS-Namen und 6-stellige Codes werden zu `[redacted]`. `Debug` von
+  `Serial` gibt nur die maskierte Form aus.
 
 ### Lieferkette (A2)
 
@@ -65,8 +82,11 @@ vulnerability reporting“ in diesem Repository.
   Archiv-Hash (aus der offiziellen scrcpy-Doku des Tags) und den Hash jeder einzelnen Datei.
   `scripts/fetch-binaries.mjs` bricht bei jeder Abweichung ab, lehnt Archiv-Einträge mit
   `..`, absoluten Pfaden oder Symlinks ab und lädt nur von einer festen URL.
-- Die App prüft die Hashes **bei jedem Start** (geplant, Schritt c), nicht nur beim ersten:
-  Das kostet Millisekunden und erkennt auch spätere Manipulation.
+- Die App prüft die Hashes **bei jedem Start**, nicht nur beim ersten: Das kostet
+  Millisekunden und erkennt auch spätere Manipulation. Die erwarteten Hashes werden beim
+  Kompilieren aus `binaries.lock.json` in das Programm eingebettet, also nicht zur Laufzeit von
+  der Platte gelesen. Pfade werden kanonisiert und müssen im Binaries-Ordner liegen (keine
+  Symlinks, kein `..`). Bei Abweichung startet die App kein externes Programm.
 - **Binaries aus dem PATH** haben andere Hashes. Sie werden nur nach ausdrücklicher
   Bestätigung durch den Benutzer genutzt, mit Warnung und Mindestversionsprüfung
   (Entscheidung: Variante b).

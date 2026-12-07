@@ -1,0 +1,111 @@
+import { useState } from 'react';
+import {
+  isAppError,
+  refreshDevices,
+  type AppError,
+  type DeviceView,
+  type Os,
+} from '../api/backend';
+import { StatusBadge } from '../components/StatusBadge';
+import { errorMessage, stateHint } from '../app/messages';
+import { useI18n } from '../i18n';
+
+interface Props {
+  devices: DeviceView[];
+  error: AppError | null;
+  os: Os;
+  ready: boolean;
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+}
+
+export function DevicesPage({ devices, error, os, ready, selectedId, onSelect }: Props) {
+  const { t } = useI18n();
+  const [busy, setBusy] = useState(false);
+  const [refreshError, setRefreshError] = useState<AppError | null>(null);
+
+  const refresh = () => {
+    setBusy(true);
+    setRefreshError(null);
+    refreshDevices()
+      .catch((e: unknown) => {
+        setRefreshError(isAppError(e) ? e : { code: 'internal' });
+      })
+      .finally(() => {
+        setBusy(false);
+      });
+  };
+
+  const shownError = refreshError ?? error;
+
+  return (
+    <section aria-labelledby="devices-heading">
+      <div className="page-header">
+        <h2 id="devices-heading">{t('nav.devices')}</h2>
+        <button type="button" className="btn" onClick={refresh} disabled={busy || !ready}>
+          {busy ? t('page.devices.refreshing') : t('page.devices.refresh')}
+        </button>
+      </div>
+
+      {shownError && (
+        <p role="alert" className="notice notice-danger">
+          {errorMessage(t, shownError)}
+        </p>
+      )}
+
+      <p className="muted" aria-live="polite">
+        {devices.length === 0
+          ? t('page.devices.empty')
+          : t('page.devices.count', { count: devices.length })}
+      </p>
+
+      {devices.length > 0 && (
+        <table className="table">
+          <thead>
+            <tr>
+              <th scope="col">{t('page.devices.col.device')}</th>
+              <th scope="col">{t('page.devices.col.connection')}</th>
+              <th scope="col">{t('page.devices.col.status')}</th>
+              <th scope="col">{t('page.devices.col.serial')}</th>
+              <th scope="col">{t('page.devices.col.action')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {devices.map((d) => {
+              const hint = stateHint(t, d.state, os);
+              const selected = d.id === selectedId;
+              return (
+                <tr key={d.id} className={selected ? 'row-selected' : undefined}>
+                  <td>
+                    <strong>{d.name ?? t('page.devices.unknown_name')}</strong>
+                    {hint && <p className="hint">{hint}</p>}
+                  </td>
+                  <td>{t(`connection.${d.connection}`)}</td>
+                  <td>
+                    <StatusBadge state={d.state} />
+                  </td>
+                  <td>
+                    <code>{d.serialHint}</code>
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      className="btn btn-small"
+                      aria-pressed={selected}
+                      disabled={d.state !== 'connected'}
+                      onClick={() => {
+                        onSelect(d.id);
+                      }}
+                    >
+                      {selected ? t('page.devices.selected') : t('page.devices.select')}
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}

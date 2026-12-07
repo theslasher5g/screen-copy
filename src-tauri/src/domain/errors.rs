@@ -1,0 +1,79 @@
+//! Stable error codes sent to the UI. The UI maps each code to a translated
+//! message with a concrete next step. Errors never carry IPs, serials or
+//! pairing codes; free-text details are scrubbed before they are attached.
+
+use serde::Serialize;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, thiserror::Error)]
+#[serde(rename_all = "snake_case", tag = "code")]
+pub enum AppError {
+    /// scrcpy/adb missing or failed verification.
+    #[error("binaries unavailable")]
+    BinariesUnavailable { reason: String },
+    /// adb could not be started at all.
+    #[error("adb could not be started")]
+    AdbNotStartable,
+    /// adb did not answer in time.
+    #[error("adb timed out")]
+    AdbTimeout,
+    /// adb returned an error; `detail` is scrubbed adb stderr.
+    #[error("adb failed")]
+    AdbFailed { detail: String },
+    /// The requested device id is unknown (device gone or stale UI).
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "used by device commands from step c on")
+    )]
+    #[error("unknown device")]
+    UnknownDevice,
+    /// An input value did not pass validation.
+    #[expect(dead_code, reason = "used by input commands from step c on")]
+    #[error("invalid input")]
+    InvalidInput { field: String },
+    #[error("internal error")]
+    Internal,
+}
+
+impl AppError {
+    pub fn adb_failed(stderr: &str) -> Self {
+        let detail = crate::domain::redact::scrub_text(stderr.trim());
+        let detail: String = detail.chars().take(300).collect();
+        Self::AdbFailed { detail }
+    }
+}
+
+impl From<crate::exec::ExecError> for AppError {
+    fn from(e: crate::exec::ExecError) -> Self {
+        match e {
+            crate::exec::ExecError::Spawn(_) => Self::AdbNotStartable,
+            crate::exec::ExecError::Timeout => Self::AdbTimeout,
+            crate::exec::ExecError::Io(_) => Self::Internal,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adb_failed_scrubs_and_truncates() {
+        let e = AppError::adb_failed(&format!(
+            "cannot connect to 10.0.0.5:4444 {}",
+            "x".repeat(500)
+        ));
+        match e {
+            AppError::AdbFailed { detail } => {
+                assert!(!detail.contains("10.0.0.5"));
+                assert!(detail.chars().count() <= 300);
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+
+    #[test]
+    fn serializes_with_code_tag() {
+        let json = serde_json::to_string(&AppError::UnknownDevice).unwrap_or_default();
+        assert_eq!(json, r#"{"code":"unknown_device"}"#);
+    }
+}

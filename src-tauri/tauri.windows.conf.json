@@ -1,8 +1,7 @@
 {
   "bundle": {
     "resources": {
-      "resources/binaries/windows-x86_64/": "binaries/",
-      "resources/binaries/windows-x86_64.manifest.json": "binaries/manifest.json"
+      "resources/binaries/windows-x86_64/": "binaries/"
     }
   }
 }
