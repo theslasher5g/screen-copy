@@ -34,3 +34,22 @@ pub fn request_terminate(child: &Child) {
     let pid = rustix::process::Pid::from_child(child);
     let _ = rustix::process::kill_process(pid, rustix::process::Signal::TERM);
 }
+
+/// True if a rules file for Android devices exists (e.g. `51-android.rules`
+/// from `android-sdk-platform-tools-common`, or `android-udev-rules`).
+pub fn udev_rules_found() -> bool {
+    const DIRS: [&str; 4] = [
+        "/etc/udev/rules.d",
+        "/run/udev/rules.d",
+        "/usr/lib/udev/rules.d",
+        "/lib/udev/rules.d",
+    ];
+    DIRS.iter().any(|d| {
+        std::fs::read_dir(d).is_ok_and(|rd| {
+            rd.filter_map(Result::ok).any(|e| {
+                let n = e.file_name().to_string_lossy().to_ascii_lowercase();
+                n.ends_with(".rules") && (n.contains("android") || n.contains("adb"))
+            })
+        })
+    })
+}

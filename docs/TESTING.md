@@ -141,4 +141,30 @@ Tipp zum Abkürzen der Wartezeiten: In „Einstellungen“ → „Sitzungen“ d
 | 6.22 | Gleiches Handy, App neu starten, wieder verbinden                                        | Gleiche Geräte-Kennung wie zuvor (mit Schlüsselbund)                                                                  |
 | 6.23 | Alte `settings.json` (Version 1) hinlegen, starten                                       | Hinweis „aus älterem Format übernommen“; Datei hat danach `"version": 2` und Standardwerte 60/15 Min.                 |
 
-Weitere Abschnitte (Diagnose, Hilfe) folgen mit Schritt g.
+## 7. Diagnose und „Handy einrichten“ (Schritt g)
+
+| #    | Schritt                                                                  | Erwartung                                                                                                |
+| ---- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| 7.1  | App ohne Handy starten, „Geräte“ öffnen                                  | Karte „Zum ersten Mal hier?“ mit Knöpfen zu „Handy einrichten“ und „Diagnose“                            |
+| 7.2  | „Diagnose“ öffnen (ohne Handy)                                           | Programme „in Ordnung“, adb-Version „in Ordnung“, Hinweis „Kein Handy gefunden“ mit Link zur Anleitung   |
+| 7.3  | Handy per USB anstecken, **USB-Debugging aus** lassen, „Erneut prüfen“   | Weiterhin „Kein Handy gefunden“                                                                          |
+| 7.4  | USB-Debugging an, Dialog am Handy **nicht** bestätigen, „Erneut prüfen“  | Hinweis „1 Gerät nicht autorisiert“ mit Anleitung („Zulassen“ antippen)                                  |
+| 7.5  | Dialog bestätigen, „Erneut prüfen“                                       | „1 Gerät bereit zum Spiegeln“, Zusammenfassung „Alles in Ordnung“ (ggf. Hinweis zum Schlüsselbund)       |
+| 7.6  | Linux ohne udev-Regeln und ohne Handy: Diagnose                          | Hinweis „keine udev-Regeln gefunden“ (kann bei neueren Systemen ausbleiben, wenn das Handy funktioniert) |
+| 7.7  | Linux ohne udev-Regeln, Handy angesteckt, Meldung „no permissions“       | Zwei Probleme: „ohne Zugriffsrecht“ und „udev-Regeln fehlen“ mit Link zur Anleitung                      |
+| 7.8  | Befehle aus „Handy einrichten“ ausführen, Kabel neu einstecken, Diagnose | Gerät ist erkannt; udev-Zeile „installiert“                                                              |
+| 7.9  | Schlüsselbund sperren/beenden, App starten, Diagnose                     | Hinweis „Kein Schlüsselbund …“ mit Anleitung, was zu starten ist                                         |
+| 7.10 | Windows ohne Treiber/mit Ladekabel, Diagnose                             | „Kein Handy gefunden“ mit Treiberhinweis (Datenkabel, Geräte-Manager)                                    |
+| 7.11 | „Handy einrichten“ auf Linux bzw. Windows öffnen                         | Nur der Abschnitt des jeweiligen Systems (udev bzw. Treiber) wird gezeigt; Befehle lassen sich markieren |
+| 7.12 | Abschnitt „Ohne gemeinsames WLAN, Bluetooth?“ lesen                      | Klare Aussage: Bluetooth geht nicht; Alternativen USB und Hotspot des Computers                          |
+| 7.13 | Sprache auf English stellen, beide Seiten öffnen                         | Alle Texte englisch, keine fehlenden Übersetzungen                                                       |
+| 7.14 | Nur Tastatur: Tab durch beide Seiten                                     | Alle Knöpfe und Befehlsblöcke erreichbar, sichtbarer Fokus                                               |
+
+## 8. Abschlussprüfung (Definition of Done)
+
+1. Frische Installation aus dem CI-Artefakt (Prüfsumme geprüft) auf Windows **und** Linux.
+2. Handy per USB: finden, spiegeln, trennen; adb/scrcpy-Prozesse sind danach weg.
+3. Handy per WLAN (Kopplung): spiegeln, trennen, Hinweis „Kabelloses Debugging ausschalten“.
+4. App beenden während der Spiegelung: scrcpy und WLAN-Verbindung sind beendet.
+5. `grep` im Log-Ordner und in `settings.json` nach IP, Seriennummer und Kopplungscode: 0 Treffer.
+6. `ss -ltnp | grep 5037` (Linux) bzw. `netstat -ano` (Windows): adb lauscht nur auf `127.0.0.1`.

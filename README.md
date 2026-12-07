@@ -5,7 +5,7 @@ Sie ist eine komfortable Oberfläche um [scrcpy](https://github.com/Genymobile/s
 und adb, gebaut mit Tauri 2 (Rust) und React/TypeScript. Keine Cloud, keine Telemetrie,
 keine automatischen Updates.
 
-> Status: in Entwicklung. Sicherheitsmodell: [SECURITY.md](SECURITY.md).
+> Status: funktionsvollständig (MVP), in Erprobung. Sicherheitsmodell: [SECURITY.md](SECURITY.md).
 
 ## Installation (Release-Build)
 
@@ -29,6 +29,13 @@ Gespeicherte Daten:
 - Zuletzt verwendete WLAN-Geräte: nur im Schlüsselbund des Betriebssystems (Linux: Secret
   Service, z. B. GNOME Keyring/KWallet/KeePassXC; Windows: Anmeldeinformationsverwaltung).
   Ohne Schlüsselbund wird nichts davon gespeichert.
+
+## Erste Schritte
+
+Die Seite „Handy einrichten“ in der App erklärt Schritt für Schritt: Entwickleroptionen, USB-Debugging,
+Kabelloses Debugging mit Kopplung, USB-Zugriff (Linux: udev-Regeln, Windows: Treiber) und
+Alternativen ohne gemeinsames WLAN (USB-Kabel oder Hotspot des Computers; Bluetooth ist mit adb
+nicht möglich). „Diagnose“ prüft, ob alles bereit ist, und nennt bei Problemen den nächsten Schritt.
 
 ## Entwicklung
 

@@ -20,9 +20,19 @@ interface Props {
   ready: boolean;
   selectedId: string | null;
   onSelect: (id: string) => void;
+  onNavigate: (page: 'help' | 'diagnostics') => void;
 }
 
-export function DevicesPage({ devices, sessions, error, os, ready, selectedId, onSelect }: Props) {
+export function DevicesPage({
+  devices,
+  sessions,
+  error,
+  os,
+  ready,
+  selectedId,
+  onSelect,
+  onNavigate,
+}: Props) {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [refreshError, setRefreshError] = useState<AppError | null>(null);
@@ -78,6 +88,31 @@ export function DevicesPage({ devices, sessions, error, os, ready, selectedId, o
           ? t('page.devices.empty')
           : t('page.devices.count', { count: devices.length })}
       </p>
+
+      {devices.length === 0 && (
+        <section className="card" aria-labelledby="first-heading">
+          <h3 id="first-heading">{t('page.devices.first.title')}</h3>
+          <p>{t('page.devices.first.text')}</p>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              onNavigate('help');
+            }}
+          >
+            {t('page.devices.first.help')}
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-gap"
+            onClick={() => {
+              onNavigate('diagnostics');
+            }}
+          >
+            {t('page.devices.first.diag')}
+          </button>
+        </section>
+      )}
 
       {devices.length > 0 && (
         <table className="table">

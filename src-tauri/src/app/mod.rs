@@ -67,6 +67,7 @@ pub fn run() {
             commands::hotkey_status,
             commands::set_ui_language,
             commands::audit_recent,
+            commands::run_diagnostics,
         ])
         .setup(|app| {
             // Settings are read synchronously (small local file) so the UI

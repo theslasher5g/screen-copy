@@ -11,6 +11,20 @@ pub use linux::{kill_with_parent, request_terminate};
 #[cfg(windows)]
 pub use windows::{kill_with_parent, request_terminate};
 
+/// Linux: is a udev rule for Android devices installed? Only looks at file
+/// names in the standard rule directories (a heuristic: newer systemd ships
+/// its own rules, so "not found" is a hint, never proof). False elsewhere.
+pub fn udev_rules_found() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        linux::udev_rules_found()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        false
+    }
+}
+
 /// Hook after a child process was spawned (Windows: assign to job object).
 pub fn after_spawn(_child: &std::process::Child) {
     #[cfg(windows)]

@@ -4,8 +4,11 @@ import {
   binaryErrorMessage,
   connStateLabel,
   errorMessage,
+  findingMessage,
+  findingNeedsHelp,
   mirrorEndMessage,
   stateHint,
+  worstSeverity,
 } from './messages';
 import type { AppError, BinaryError, ConnState, DeviceState, FailureKind } from '../api/backend';
 
@@ -128,5 +131,34 @@ describe('messages', () => {
     ];
     for (const s of states) expect(connStateLabel(t, s)).not.toContain('{');
     expect(connStateLabel(t, { state: 'reconnecting', attempt: 2 })).toContain('2/5');
+  });
+});
+
+describe('diagnostics messages', () => {
+  it('passes version and count parameters', () => {
+    const old = findingMessage(t, {
+      code: 'adb_version_too_old',
+      found: '28.0.1',
+      required: '31.0.0',
+    });
+    expect(old).toContain('28.0.1');
+    expect(old).toContain('31.0.0');
+    expect(findingMessage(t, { code: 'device_unauthorized', count: 2 })).toContain('2');
+  });
+
+  it('offers the help page only where it explains the fix', () => {
+    expect(findingNeedsHelp({ code: 'udev_missing' })).toBe(true);
+    expect(findingNeedsHelp({ code: 'device_unauthorized', count: 1 })).toBe(true);
+    expect(findingNeedsHelp({ code: 'keystore_unavailable' })).toBe(false);
+  });
+
+  it('picks the worst severity', () => {
+    const c = (severity: 'ok' | 'warn' | 'fail') => ({
+      severity,
+      finding: { code: 'udev_ok' as const },
+    });
+    expect(worstSeverity([c('ok')])).toBe('ok');
+    expect(worstSeverity([c('ok'), c('warn')])).toBe('warn');
+    expect(worstSeverity([c('warn'), c('fail')])).toBe('fail');
   });
 });

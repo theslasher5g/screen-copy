@@ -451,3 +451,51 @@ export function setUiLanguage(language: Language): Promise<void> {
 export function auditRecent(limit?: number): Promise<AuditView> {
   return invoke<AuditView>('audit_recent', { limit });
 }
+
+// Diagnostics.
+export type DiagSeverity = 'ok' | 'warn' | 'fail';
+
+export type FindingCode =
+  | 'binaries_initializing'
+  | 'binaries_unavailable'
+  | 'binaries_need_confirmation'
+  | 'binaries_bundled'
+  | 'binaries_path'
+  | 'adb_version_ok'
+  | 'adb_version_too_old'
+  | 'adb_version_unknown'
+  | 'no_device'
+  | 'no_device_windows_driver'
+  | 'device_ready'
+  | 'device_unauthorized'
+  | 'device_offline'
+  | 'device_no_permissions'
+  | 'device_other'
+  | 'udev_ok'
+  | 'udev_missing'
+  | 'udev_not_detected'
+  | 'keystore_ok'
+  | 'keystore_checking'
+  | 'keystore_unavailable'
+  | 'hotkey_failed';
+
+export interface Finding {
+  code: FindingCode;
+  version?: string;
+  found?: string;
+  required?: string;
+  count?: number;
+}
+
+export interface DiagCheck {
+  severity: DiagSeverity;
+  finding: Finding;
+}
+
+export interface DiagnosticsReport {
+  checks: DiagCheck[];
+}
+
+export function runDiagnostics(): Promise<DiagnosticsReport> {
+  return invoke<DiagnosticsReport>('run_diagnostics');
+}

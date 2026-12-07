@@ -39,6 +39,8 @@ import { PairingPage } from '../pages/PairingPage';
 import { SettingsPage } from '../pages/SettingsPage';
 import { BackendBanner } from '../components/BackendBanner';
 import { DevicesPage } from '../pages/DevicesPage';
+import { DiagnosticsPage } from '../pages/DiagnosticsPage';
+import { HelpPage } from '../pages/HelpPage';
 import { I18nContext, translate, type I18n, type Lang, type MessageKey } from '../i18n';
 
 type Page = 'devices' | 'mirror' | 'pairing' | 'settings' | 'diagnostics' | 'help';
@@ -240,6 +242,7 @@ export function App() {
               ready={status.state === 'ready'}
               selectedId={activeId}
               onSelect={setSelectedId}
+              onNavigate={setPage}
             />
           ) : page === 'mirror' ? (
             <MirrorPage
@@ -268,11 +271,19 @@ export function App() {
               hotkeyStatus={hotkeyStatus}
               onHotkeyStatus={setHotkeyStatus}
             />
+          ) : page === 'diagnostics' ? (
+            <DiagnosticsPage
+              onOpenHelp={() => {
+                setPage('help');
+              }}
+            />
           ) : (
-            <section>
-              <h2>{t(PAGES.find((p) => p.id === page)?.label ?? 'nav.devices')}</h2>
-              <p className="muted">{t('page.placeholder')}</p>
-            </section>
+            <HelpPage
+              os={os}
+              onOpenDiagnostics={() => {
+                setPage('diagnostics');
+              }}
+            />
           )}
         </main>
       </div>

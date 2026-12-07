@@ -1,4 +1,14 @@
-import type { AppError, BinaryError, ConnState, DeviceState, MirrorEnd, Os } from '../api/backend';
+import type {
+  AppError,
+  BinaryError,
+  ConnState,
+  DeviceState,
+  DiagCheck,
+  DiagSeverity,
+  Finding,
+  MirrorEnd,
+  Os,
+} from '../api/backend';
 import type { MessageKey } from '../i18n';
 
 type T = (key: MessageKey, params?: Record<string, string | number>) => string;
@@ -137,4 +147,36 @@ function fieldMessage(t: T, field: string): string {
     default:
       return t('error.invalid_input');
   }
+}
+
+/** Translated text (with next step) for a diagnostics finding. */
+export function findingMessage(t: T, f: Finding): string {
+  return t(`diag.${f.code}`, {
+    version: f.version ?? '',
+    found: f.found ?? '',
+    required: f.required ?? '',
+    count: f.count ?? 0,
+  });
+}
+
+/** Findings whose fix is explained on the "Handy einrichten" page. */
+export function findingNeedsHelp(f: Finding): boolean {
+  switch (f.code) {
+    case 'no_device':
+    case 'no_device_windows_driver':
+    case 'device_unauthorized':
+    case 'device_offline':
+    case 'device_no_permissions':
+    case 'udev_missing':
+    case 'udev_not_detected':
+      return true;
+    default:
+      return false;
+  }
+}
+
+export function worstSeverity(checks: DiagCheck[]): DiagSeverity {
+  if (checks.some((c) => c.severity === 'fail')) return 'fail';
+  if (checks.some((c) => c.severity === 'warn')) return 'warn';
+  return 'ok';
 }

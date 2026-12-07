@@ -261,6 +261,24 @@ disconnect`).
 - Neue Abhängigkeiten dieses Schritts: `tray-icon` (Tauri-Feature) mit `libloading` (Lizenz
   ISC, permissiv; in `deny.toml` erlaubt) und das Global-Shortcut-Plugin.
 
+### Diagnose und Einrichtungshilfe (A3, A5)
+
+- Die Diagnose (`run_diagnostics`) ist **nur lesend**: Sie aktualisiert die Geräteliste und
+  wertet bekannte Fakten aus (Programme geprüft?, adb-Version, Gerätezustände, Schlüsselbund,
+  Tastenkürzel). Sie ändert nichts am System, startet nichts Neues und sendet nichts.
+- Das Ergebnis enthält nur feste Codes und Zahlen (z. B. „2 Geräte nicht autorisiert“),
+  **keine** Seriennummern, IPs oder Pfade.
+- Die App führt **keine** privilegierten Aktionen aus. udev-Regeln und Treiber installiert sie
+  nicht selbst (kein `sudo`, keine Skripte): Die Hilfeseite zeigt die Befehle zum Kopieren,
+  der Nutzer prüft und führt sie selbst aus. Die vorgeschlagene Regel nutzt `TAG+="uaccess"`
+  (Zugriff nur für den angemeldeten Nutzer, nicht für alle).
+- Der Test auf installierte udev-Regeln ist eine Heuristik (Dateinamen in den Standardordnern).
+  Er ist nur ein Hinweis; ein funktionierendes Gerät hat Vorrang. Bei „keine Berechtigung“ von
+  adb gilt die Regel als sicher fehlend.
+- Die Hilfetexte sind statisch in der App; es werden keine Inhalte oder Treiber nachgeladen.
+  Unter Windows wird ausdrücklich nur auf Treiber des Herstellers oder von Microsoft Update
+  verwiesen.
+
 ## 5. Bekannte Restrisiken
 
 - **adb bedeutet Shell-Rechte.** Wer die adb-Verbindung kontrolliert, kann auf dem Handy

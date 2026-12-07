@@ -446,3 +446,48 @@ input[aria-invalid='true'] {
 .card .field select {
   max-width: 16rem;
 }
+
+.checks {
+  list-style: none;
+  padding: 0;
+  margin: 1rem 0 0;
+  max-width: 760px;
+}
+
+.check {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--surface-2);
+}
+
+.check p {
+  margin: 0 0 0.35rem;
+}
+
+.check .badge {
+  flex: none;
+  min-width: 5.5rem;
+  text-align: center;
+}
+
+.command {
+  background: var(--surface-2);
+  border-radius: var(--radius);
+  padding: 0.6rem 0.8rem;
+  margin: 0.25rem 0 0.75rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.card ol,
+.card ul {
+  margin: 0.5rem 0;
+  padding-left: 1.4rem;
+}
+
+.card li + li {
+  margin-top: 0.35rem;
+}

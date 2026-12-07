@@ -8,6 +8,7 @@ use super::state::{
     AppState, Backend, BackendStatus, BinarySource, HotkeyStatus, KeystoreStatus, Services, UiLang,
 };
 use crate::domain::adb_wifi::MdnsKind;
+use crate::domain::diagnostics::{self, BinariesFact, Check, Facts, KeystoreFact, Platform};
 use crate::domain::errors::AppError;
 use crate::domain::scrcpy_args::MirrorOptions;
 use crate::domain::session_guard::{IDLE_MINUTES, SESSION_MINUTES};
@@ -712,6 +713,72 @@ pub async fn audit_recent(
                 session_minutes: SESSION_MINUTES,
                 idle_minutes: IDLE_MINUTES,
             },
+        })
+    })
+    .await
+}
+
+#[derive(Debug, Serialize)]
+pub struct DiagnosticsReport {
+    checks: Vec<Check>,
+}
+
+/// Collects the facts (refreshing the device list first) and evaluates them.
+/// Nothing is changed on the system; the result carries no IPs or serials.
+#[tauri::command]
+pub async fn run_diagnostics(
+    state: State<'_, Arc<AppState>>,
+) -> Result<DiagnosticsReport, AppError> {
+    let st = state.inner().clone();
+    blocking(move || {
+        if let Some(s) = st.services() {
+            // A failing refresh is itself visible: the device list is empty.
+            let _ = s.devices.refresh();
+        }
+        let (binaries, adb_version, device_states) = {
+            let backend = st.backend.read().map_err(|_| AppError::Internal)?;
+            match &*backend {
+                Backend::Initializing => (BinariesFact::Initializing, None, Vec::new()),
+                Backend::Unavailable(_) => (BinariesFact::Unavailable, None, Vec::new()),
+                Backend::NeedsPathConfirmation { .. } => {
+                    (BinariesFact::NeedsConfirmation, None, Vec::new())
+                }
+                Backend::Ready {
+                    source,
+                    adb_version,
+                    services,
+                    ..
+                } => (
+                    match source {
+                        BinarySource::Bundled => BinariesFact::Bundled,
+                        BinarySource::Path => BinariesFact::Path,
+                    },
+                    adb_version.clone(),
+                    services
+                        .devices
+                        .current()
+                        .into_iter()
+                        .map(|d| d.state)
+                        .collect(),
+                ),
+            }
+        };
+        let facts = Facts {
+            platform: Platform::current(),
+            binaries,
+            adb_version,
+            min_adb: path_binaries::MIN_ADB,
+            device_states,
+            udev_rules_found: crate::platform::udev_rules_found(),
+            keystore: match st.keystore_status() {
+                KeystoreStatus::Checking => KeystoreFact::Checking,
+                KeystoreStatus::Available => KeystoreFact::Available,
+                KeystoreStatus::Unavailable => KeystoreFact::Unavailable,
+            },
+            hotkey_failed: st.hotkey_status() == HotkeyStatus::Failed,
+        };
+        Ok(DiagnosticsReport {
+            checks: diagnostics::run(&facts),
         })
     })
     .await
