@@ -2,8 +2,11 @@ name: CI
 
 on:
   push:
+    # Tags are built by release.yml, which calls this workflow.
+    tags-ignore: ['v*']
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 # Least privilege for the GITHUB_TOKEN.
 permissions:

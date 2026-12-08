@@ -1,0 +1,81 @@
+name: Release
+
+# Runs when a version tag (v1.2.3) is pushed: the complete CI (lint, tests,
+# audit, bundles for Windows and Linux) must pass first, then the installers,
+# SBOMs and checksums are attached to a GitHub release.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: Publish GitHub release
+    needs: ci
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # create the release
+      actions: read # download the artifacts of this run
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Tag must match the app version
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          cargo_version=$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml | head -n1)
+          if [ "$TAG" != "v$version" ] || [ "$version" != "$cargo_version" ]; then
+            echo "Tag $TAG does not match tauri.conf.json ($version) / Cargo.toml ($cargo_version)" >&2
+            exit 1
+          fi
+
+      - name: Download build artifacts
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --dir dl
+
+      - name: Assemble release files
+        run: |
+          mkdir rel
+          for dir in dl/*/; do
+            os=$(basename "$dir" | sed 's/^screen-copy-//' | tr 'A-Z' 'a-z')
+            for f in "$dir"*; do
+              name=$(basename "$f")
+              case "$name" in
+                SHA256SUMS.txt) ;;                       # recomputed below
+                sbom-*.json) cp "$f" "rel/${name%.json}-$os.json" ;;
+                binaries.lock.json) cp "$f" rel/binaries.lock.json ;;
+                *) cp "$f" "rel/$name" ;;
+              esac
+            done
+          done
+          (cd rel && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+      - name: Create release
+        run: |
+          flags=""
+          case "$TAG" in v0.*) flags="--prerelease" ;; esac
+          cat > notes.md <<'NOTES'
+          Sichere Desktop-App zum Spiegeln und Steuern eines Android-Handys (Windows und Linux).
+
+          **Prüfen vor der Installation:** `sha256sum -c SHA256SUMS.txt --ignore-missing` (Linux)
+          bzw. `Get-FileHash <Datei> -Algorithm SHA256` (Windows) und mit `SHA256SUMS.txt` vergleichen.
+
+          - Windows: `.msi` oder `-setup.exe`. Linux: `.deb` oder `.AppImage`.
+          - Die Installer sind nicht code-signiert (Windows zeigt eine SmartScreen-Warnung).
+          - Mitgeliefert: scrcpy und adb in fest gepinnter Version, Prüfsummen in `binaries.lock.json`.
+          - SBOMs (CycloneDX) liegen je Plattform bei.
+
+          Sicherheitsmodell: siehe SECURITY.md. Handy-Einrichtung und Tests: README.md, docs/TESTING.md.
+          NOTES
+          # shellcheck disable=SC2086
+          gh release create "$TAG" rel/* --repo "$GITHUB_REPOSITORY" \
+            --title "Screen Copy $TAG" --notes-file notes.md --generate-notes \
+            --verify-tag $flags
