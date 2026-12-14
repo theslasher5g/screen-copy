@@ -90,6 +90,8 @@ export interface Settings {
   idleMinutes: number;
   hotkey: string | null;
   closeToTray: boolean;
+  startInTray: boolean;
+  mirrorOnStart: boolean;
 }
 
 export type HotkeyStatus = 'off' | 'active' | 'failed';
@@ -159,6 +161,9 @@ export interface MirrorOptions {
   stayAwake: boolean;
   audio: boolean;
   inputMode: InputMode;
+  clipboardSync: boolean;
+  alwaysOnTop: boolean;
+  borderless: boolean;
 }
 
 export type FailReason =
@@ -419,6 +424,10 @@ export function setLimits(sessionMinutes: number, idleMinutes: number): Promise<
 
 export function setCloseToTray(enabled: boolean): Promise<SettingsView> {
   return invoke<SettingsView>('set_close_to_tray', { enabled });
+}
+
+export function setStartup(startInTray: boolean, mirrorOnStart: boolean): Promise<SettingsView> {
+  return invoke<SettingsView>('set_startup', { startInTray, mirrorOnStart });
 }
 
 export function setHotkey(

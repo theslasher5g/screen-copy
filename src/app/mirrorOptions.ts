@@ -14,6 +14,9 @@ export const FALLBACK_OPTIONS: MirrorOptions = {
   stayAwake: true,
   audio: true,
   inputMode: 'sdk',
+  clipboardSync: false,
+  alwaysOnTop: false,
+  borderless: false,
 };
 
 /** Parses a user-entered Mbit/s value (comma or dot) to kbit/s, or null if invalid. */

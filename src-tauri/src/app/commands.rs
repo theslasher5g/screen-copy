@@ -637,6 +637,17 @@ pub async fn set_close_to_tray(
     Ok(settings_view(&state, s))
 }
 
+#[tauri::command]
+pub async fn set_startup(
+    state: State<'_, Arc<AppState>>,
+    start_in_tray: bool,
+    mirror_on_start: bool,
+) -> Result<SettingsView, AppError> {
+    let svc = state.settings.clone();
+    let s = blocking(move || svc.set_startup(start_in_tray, mirror_on_start)).await?;
+    Ok(settings_view(&state, s))
+}
+
 /// Sets or clears the global hotkey. The setting is saved even if the
 /// shortcut cannot be registered right now (the status tells the UI).
 #[tauri::command]

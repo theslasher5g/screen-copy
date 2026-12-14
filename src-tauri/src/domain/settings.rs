@@ -15,7 +15,7 @@ use serde_json::{Map, Value};
 
 /// Current schema version. Bump it and append a step to [`MIGRATIONS`]
 /// whenever the format changes.
-pub const SETTINGS_VERSION: u32 = 2;
+pub const SETTINGS_VERSION: u32 = 3;
 
 /// Upper bound for the settings file; anything larger is treated as corrupt.
 pub const MAX_SETTINGS_BYTES: usize = 256 * 1024;
@@ -25,7 +25,7 @@ pub const MAX_PROFILE_NAME: usize = 40;
 /// `MIGRATIONS[i]` turns a version `i + 1` document into version `i + 2`.
 /// Each step works on raw JSON so old formats never need Rust types.
 type Migration = fn(Map<String, Value>) -> Map<String, Value>;
-const MIGRATIONS: &[Migration] = &[v1_to_v2];
+const MIGRATIONS: &[Migration] = &[v1_to_v2, v2_to_v3];
 
 /// v2 added session limits, the global hotkey and the tray behaviour. Old
 /// files get the defaults explicitly, so a downgrade-then-upgrade cycle or a
@@ -38,6 +38,33 @@ fn v1_to_v2(mut m: Map<String, Value>) -> Map<String, Value> {
     m.entry("hotkey").or_insert(Value::Null);
     m.entry("closeToTray").or_insert(Value::Bool(true));
     m.insert("version".into(), Value::from(2));
+    m
+}
+
+/// v3 added the clipboard, always-on-top and borderless options (inside
+/// `lastOptions` and every custom profile) and the start-up behaviour. Old
+/// files get the safe defaults explicitly: clipboard sync off.
+fn v2_to_v3(mut m: Map<String, Value>) -> Map<String, Value> {
+    fn add_option_defaults(v: &mut Value) {
+        if let Value::Object(o) = v {
+            o.entry("clipboardSync").or_insert(Value::Bool(false));
+            o.entry("alwaysOnTop").or_insert(Value::Bool(false));
+            o.entry("borderless").or_insert(Value::Bool(false));
+        }
+    }
+    if let Some(o) = m.get_mut("lastOptions") {
+        add_option_defaults(o);
+    }
+    if let Some(Value::Array(profiles)) = m.get_mut("profiles") {
+        for p in profiles {
+            if let Some(o) = p.get_mut("options") {
+                add_option_defaults(o);
+            }
+        }
+    }
+    m.entry("startInTray").or_insert(Value::Bool(false));
+    m.entry("mirrorOnStart").or_insert(Value::Bool(false));
+    m.insert("version".into(), Value::from(3));
     m
 }
 
@@ -78,6 +105,9 @@ impl BuiltinProfile {
                 stay_awake: true,
                 audio: true,
                 input_mode: InputMode::Sdk,
+                clipboard_sync: false,
+                always_on_top: false,
+                borderless: false,
             },
             // Native resolution, high bit rate and frame rate.
             Self::Best => MirrorOptions {
@@ -88,6 +118,9 @@ impl BuiltinProfile {
                 stay_awake: true,
                 audio: true,
                 input_mode: InputMode::Sdk,
+                clipboard_sync: false,
+                always_on_top: false,
+                borderless: false,
             },
             // Phone display off, small stream, no audio.
             Self::Battery => MirrorOptions {
@@ -98,6 +131,9 @@ impl BuiltinProfile {
                 stay_awake: false,
                 audio: false,
                 input_mode: InputMode::Sdk,
+                clipboard_sync: false,
+                always_on_top: false,
+                borderless: false,
             },
         }
     }
@@ -148,6 +184,11 @@ pub struct Settings {
     pub hotkey: Option<String>,
     /// Closing the window keeps the app running in the tray.
     pub close_to_tray: bool,
+    /// Start hidden in the tray (only honoured if a tray exists).
+    pub start_in_tray: bool,
+    /// At start, mirror automatically if exactly one device is ready. Never
+    /// connects wireless devices by itself.
+    pub mirror_on_start: bool,
 }
 
 impl Default for Settings {
@@ -163,6 +204,8 @@ impl Default for Settings {
             idle_minutes: DEFAULT_IDLE_MINUTES,
             hotkey: None,
             close_to_tray: true,
+            start_in_tray: false,
+            mirror_on_start: false,
         }
     }
 }
@@ -388,6 +431,12 @@ fn from_object(obj: &Map<String, Value>) -> (Settings, Vec<String>) {
     if let Some(b) = field::<bool>(obj, "closeToTray", &mut invalid) {
         s.close_to_tray = b;
     }
+    if let Some(b) = field::<bool>(obj, "startInTray", &mut invalid) {
+        s.start_in_tray = b;
+    }
+    if let Some(b) = field::<bool>(obj, "mirrorOnStart", &mut invalid) {
+        s.mirror_on_start = b;
+    }
     invalid.dedup();
     (s, invalid)
 }
@@ -580,6 +629,46 @@ mod tests {
             }
             other => panic!("unexpected {other:?}"),
         }
+    }
+
+    #[test]
+    fn v2_files_with_old_shaped_options_and_profiles_still_load() {
+        let text = r#"{"version":2,"language":"de","activeProfile":"c-0123abcd",
+            "lastOptions":{"maxSize":1280,"videoBitRateKbps":4000,"maxFps":60,
+              "turnScreenOff":false,"stayAwake":true,"audio":true,"inputMode":"sdk"},
+            "profiles":[{"id":"c-0123abcd","name":"Mein Profil","options":
+              {"maxSize":null,"videoBitRateKbps":8000,"maxFps":null,
+               "turnScreenOff":true,"stayAwake":false,"audio":false,"inputMode":"uhid"}}],
+            "sessionLimitMinutes":30,"idleMinutes":10,"hotkey":"Ctrl+Alt+M","closeToTray":false}"#;
+        match load(text) {
+            LoadOutcome::Loaded {
+                settings,
+                invalid_fields,
+                migrated_from,
+            } => {
+                assert_eq!(migrated_from, Some(2));
+                assert!(invalid_fields.is_empty(), "{invalid_fields:?}");
+                assert_eq!(settings.version, SETTINGS_VERSION);
+                assert_eq!(settings.profiles.len(), 1);
+                assert_eq!(settings.active_profile.as_deref(), Some("c-0123abcd"));
+                assert_eq!(settings.session_limit_minutes, 30);
+                assert!(!settings.close_to_tray);
+                // Safe defaults for everything new.
+                for o in [&settings.last_options, &settings.profiles[0].options] {
+                    assert!(!o.clipboard_sync && !o.always_on_top && !o.borderless);
+                }
+                assert!(!settings.start_in_tray && !settings.mirror_on_start);
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+
+    #[test]
+    fn startup_flags_are_validated() {
+        let (s, invalid) = loaded(r#"{"version":3,"startInTray":"yes","mirrorOnStart":true}"#);
+        assert!(!s.start_in_tray);
+        assert!(s.mirror_on_start);
+        assert_eq!(invalid, vec!["startInTray".to_owned()]);
     }
 
     #[test]

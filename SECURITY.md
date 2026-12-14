@@ -247,7 +247,7 @@ disconnect`).
 - Das Tray-Symbol (Status, Verbinden, Trennen, Fenster, Beenden) wird vollständig im Code
   gezeichnet; es gibt keine Bilddateien und keine Netzwerkzugriffe. Aktionen aus Menü und
   Tastenkürzel laufen über dieselben Funktionen wie die Oberfläche (gleiche Validierung,
-  gleiches Audit-Log, gleiche Zeitlimits). „Verbinden“ verbindet das zuletzt benutzte
+  gleiches Audit-Log, gleiche Zeitlimits). Der Linksklick (Windows) wirkt wie „Verbinden und spiegeln“. „Verbinden“ verbindet das zuletzt benutzte
   WLAN-Gerät nur, wenn kein anderes Gerät bereit ist, und spiegelt nur bei genau einem
   bereiten Gerät mit den zuletzt benutzten Optionen.
 - Das Schließen des Fensters beendet die App nicht, solange ein Tray-Symbol existiert
@@ -279,6 +279,24 @@ disconnect`).
   Unter Windows wird ausdrücklich nur auf Treiber des Herstellers oder von Microsoft Update
   verwiesen.
 
+### Zwischenablage, Fensteroptionen und Autostart (A4, A5)
+
+- **Zwischenablage: standardmäßig aus.** scrcpy gleicht die Zwischenablage von Haus aus in
+  **beide** Richtungen ab. Bis einschließlich Version 0.1.0 war das auch in dieser App so (der
+  Argument-Builder hat es nicht abgeschaltet). Seit Schritt h übergibt der Builder immer
+  `--no-clipboard-autosync`, außer der Nutzer schaltet „Zwischenablage automatisch abgleichen“
+  ein (pro Profil speicherbar). Ohne Abgleich gelangen kopierte Passwörter nicht auf das andere
+  Gerät. Text vom Computer einfügen geht weiterhin gezielt mit Alt+Shift+V (Tastenanschläge,
+  kein Abgleich). Ältere Einstellungsdateien werden mit „aus“ migriert (Version 3).
+- „Immer im Vordergrund“ und „Rahmenlos“ sind feste, validierte Schalter (`--always-on-top`,
+  `--window-borderless`), standardmäßig aus; rahmenlos ist wegen schwer bedienbarer Fenster
+  unter manchen Fenstermanagern bzw. Wayland nie voreingestellt.
+- **Autostart:** „Im Tray starten“ und „Beim Start spiegeln“ sind standardmäßig aus.
+  „Beim Start spiegeln“ spiegelt nur ein **bereits verbundenes, autorisiertes** Gerät und nur,
+  wenn genau eines bereit ist. Es öffnet **nie** selbst eine WLAN-Verbindung (das bleibt
+  Tray-Klick, Tastenkürzel oder Oberfläche vorbehalten). Zeitlimits und Audit-Log gelten
+  unverändert.
+
 ## 5. Bekannte Restrisiken
 
 - **adb bedeutet Shell-Rechte.** Wer die adb-Verbindung kontrolliert, kann auf dem Handy
@@ -295,6 +313,10 @@ disconnect`).
 - **Lokale Prozesse** können den adb-Server auf `127.0.0.1:5037` ebenfalls erreichen
   (Eigenschaft von adb).
 - Das scrcpy-Fenster ist ein eigener Prozess; was dort angezeigt wird, kontrolliert die App nicht.
+- **Drag & Drop ins scrcpy-Fenster:** scrcpy installiert eine fallengelassene APK-Datei und
+  kopiert andere Dateien auf das Handy. Das lässt sich ohne Abschalten der Steuerung nicht
+  deaktivieren und ist eine bewusste Nutzeraktion; ziehe nur Dateien aus vertrauenswürdigen
+  Quellen in das Fenster.
 
 ## 6. Ausnahmen bei Audit-Meldungen
 

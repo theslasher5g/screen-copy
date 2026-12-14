@@ -61,7 +61,7 @@ function systemLang(): Lang {
 export function App() {
   const [view, setView] = useState<SettingsView | null>(null);
   const [lang, setLangState] = useState<Lang>(systemLang);
-  const [page, setPage] = useState<Page>('devices');
+  const [page, setPage] = useState<Page>('mirror');
   const [version, setVersion] = useState('');
   const [os, setOs] = useState<Os>('linux');
   const [status, setStatus] = useState<BackendStatus>({ state: 'initializing' });
@@ -258,6 +258,7 @@ export function App() {
               view={view}
               onView={applyView}
               ready={status.state === 'ready'}
+              onNavigate={setPage}
             />
           ) : page === 'pairing' ? (
             <PairingPage ready={status.state === 'ready'} keystore={keystore} />

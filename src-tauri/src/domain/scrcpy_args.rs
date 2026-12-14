@@ -31,6 +31,19 @@ pub struct MirrorOptions {
     pub stay_awake: bool,
     pub audio: bool,
     pub input_mode: InputMode,
+    /// Sync the clipboard between computer and phone in both directions.
+    /// Off by default: a password copied on one side must not land on the
+    /// other. (`#[serde(default)]` keeps settings files from before this
+    /// option loadable.)
+    #[serde(default)]
+    pub clipboard_sync: bool,
+    /// Keep the phone window above other windows.
+    #[serde(default)]
+    pub always_on_top: bool,
+    /// No window frame. Off by default: on some window managers (and on
+    /// Wayland) a borderless window is hard to move or close.
+    #[serde(default)]
+    pub borderless: bool,
 }
 
 impl Default for MirrorOptions {
@@ -43,6 +56,9 @@ impl Default for MirrorOptions {
             stay_awake: true,
             audio: true,
             input_mode: InputMode::Sdk,
+            clipboard_sync: false,
+            always_on_top: false,
+            borderless: false,
         }
     }
 }
@@ -115,6 +131,16 @@ pub fn build_args(serial: &Serial, opts: &MirrorOptions, title: &str) -> Vec<OsS
     if !opts.audio {
         a.push("--no-audio".into());
     }
+    // scrcpy syncs the clipboard in both directions unless told otherwise.
+    if !opts.clipboard_sync {
+        a.push("--no-clipboard-autosync".into());
+    }
+    if opts.always_on_top {
+        a.push("--always-on-top".into());
+    }
+    if opts.borderless {
+        a.push("--window-borderless".into());
+    }
     match opts.input_mode {
         InputMode::Sdk => {
             a.push("--keyboard=sdk".into());
@@ -161,6 +187,7 @@ mod tests {
                 "--video-bit-rate=8000K",
                 "--max-fps=60",
                 "--stay-awake",
+                "--no-clipboard-autosync",
                 "--keyboard=sdk",
                 "--mouse=sdk",
             ]
@@ -177,6 +204,9 @@ mod tests {
             stay_awake: false,
             audio: false,
             input_mode: InputMode::Uhid,
+            clipboard_sync: false,
+            always_on_top: true,
+            borderless: true,
         };
         let args = strs(&build_args(&serial(), &opts, "T"));
         assert_eq!(
@@ -187,6 +217,9 @@ mod tests {
                 "--video-bit-rate=2000K",
                 "--turn-screen-off",
                 "--no-audio",
+                "--no-clipboard-autosync",
+                "--always-on-top",
+                "--window-borderless",
                 "--keyboard=uhid",
                 "--mouse=uhid",
             ]
@@ -205,6 +238,9 @@ mod tests {
                     stay_awake: b,
                     audio: b,
                     input_mode,
+                    clipboard_sync: b,
+                    always_on_top: b,
+                    borderless: b,
                 };
                 for a in strs(&build_args(&serial(), &opts, "T")) {
                     for bad in ["tcpip", "otg", "record", "select-tcpip", "kill-adb", "aoa"] {
@@ -214,6 +250,30 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn clipboard_sync_is_off_unless_asked_for() {
+        let off = strs(&build_args(&serial(), &MirrorOptions::default(), "T"));
+        assert!(off.contains(&"--no-clipboard-autosync".to_owned()));
+        let on = MirrorOptions {
+            clipboard_sync: true,
+            ..MirrorOptions::default()
+        };
+        let on = strs(&build_args(&serial(), &on, "T"));
+        assert!(!on.iter().any(|a| a.contains("clipboard")));
+        // Window flags only appear when switched on.
+        assert!(!off
+            .iter()
+            .any(|a| a == "--always-on-top" || a == "--window-borderless"));
+    }
+
+    #[test]
+    fn options_from_before_the_new_fields_still_load() {
+        let old = r#"{"maxSize":1024,"videoBitRateKbps":4000,"maxFps":30,"turnScreenOff":true,"stayAwake":false,"audio":false,"inputMode":"uhid"}"#;
+        let o = serde_json::from_str::<MirrorOptions>(old).unwrap_or_default();
+        assert!(!o.clipboard_sync && !o.always_on_top && !o.borderless);
+        assert_eq!(o.max_size, Some(1024));
     }
 
     #[test]

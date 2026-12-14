@@ -120,7 +120,7 @@ Tipp zum Abkürzen der Wartezeiten: In „Einstellungen“ → „Sitzungen“ d
 | 6.1  | App starten                                                                              | Tray-Symbol (graues Handy mit grauem Punkt); Tooltip „nicht verbunden“                                                |
 | 6.2  | Handy per USB verbinden, Tray-Menü → „Verbinden und spiegeln“                            | Spiegelfenster öffnet sich, Punkt wird grün, Tooltip „spiegelt“                                                       |
 | 6.3  | Tray-Menü → „Trennen“                                                                    | Spiegelfenster schließt sich, Punkt wird grau (WLAN-Geräte werden zusätzlich getrennt)                                |
-| 6.4  | Fenster schließen (X)                                                                    | App läuft im Tray weiter; Linksklick auf Tray-Symbol (Windows) bzw. Menü „Fenster öffnen“ zeigt es wieder             |
+| 6.4  | Fenster schließen (X)                                                                    | App läuft im Tray weiter; Menü „Fenster öffnen“ zeigt das Fenster wieder (Windows: Linksklick spiegelt, s. 8.17)      |
 | 6.5  | „Einstellungen“ → „Beim Schließen im Tray weiterlaufen“ ausschalten, Fenster schließen   | App beendet sich; Spiegelfenster und adb-Prozesse sind weg                                                            |
 | 6.6  | Tray-Menü → „Beenden“                                                                    | App und scrcpy beenden sich                                                                                           |
 | 6.7  | Sprache auf English stellen                                                              | Tray-Menütexte und Tooltip sind englisch                                                                              |
@@ -160,7 +160,29 @@ Tipp zum Abkürzen der Wartezeiten: In „Einstellungen“ → „Sitzungen“ d
 | 7.13 | Sprache auf English stellen, beide Seiten öffnen                         | Alle Texte englisch, keine fehlenden Übersetzungen                                                       |
 | 7.14 | Nur Tastatur: Tab durch beide Seiten                                     | Alle Knöpfe und Befehlsblöcke erreichbar, sichtbarer Fokus                                               |
 
-## 8. Abschlussprüfung (Definition of Done)
+## 8. Ein-Klick-Start, Handy-Look, Zwischenablage (Schritt h)
+
+| #    | Schritt                                                                                   | Erwartung                                                                                                |
+| ---- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| 8.1  | App starten (Handy per USB, autorisiert)                                                  | Startseite ist „Spiegeln“ mit Gerät und großem Knopf „Spiegeln starten“; ein Klick öffnet das Fenster    |
+| 8.2  | Ohne Handy starten                                                                        | Hinweis „kein Gerät“ mit Knöpfen „Handy einrichten“ und „Diagnose öffnen“                                |
+| 8.3  | „Weitere Optionen“ auf- und zuklappen                                                     | Auflösung, Bitrate, FPS, Tastatur, Fenster/Zwischenablage nur dort; Profile bleiben oben sichtbar        |
+| 8.4  | **Zwischenablage aus (Standard):** am PC Text kopieren, im Handy in ein Textfeld einfügen | Es wird **nicht** der PC-Text eingefügt                                                                  |
+| 8.5  | Zwischenablage aus: am Handy Text kopieren, am PC einfügen (Strg+V)                       | Es erscheint **nicht** der Text vom Handy                                                                |
+| 8.6  | Zwischenablage aus: PC-Text kopieren, im Handyfenster Alt+Shift+V                         | Text wird getippt eingefügt                                                                              |
+| 8.7  | „Zwischenablage automatisch abgleichen“ einschalten, 8.4 und 8.5 wiederholen              | Beide Richtungen funktionieren                                                                           |
+| 8.8  | „Immer im Vordergrund“ einschalten, Spiegeln starten, anderes Fenster anklicken           | Handyfenster bleibt oben                                                                                 |
+| 8.9  | „Fenster ohne Rahmen“ einschalten, Spiegeln starten                                       | Fenster ohne Titelleiste; Beenden mit Alt+Q funktioniert                                                 |
+| 8.10 | Linux/Wayland mit rahmenlosem Fenster                                                     | Evtl. schwer verschiebbar (bekannt); Alt+Q beendet                                                       |
+| 8.11 | Kürzel im Fenster: Alt+B, Alt+H, Alt+S, Alt+N, Alt+↑/↓, Rechtsklick, Mittelklick          | Zurück, Home, Übersicht, Benachrichtigungen, Lautstärke wie in der Übersichtskarte beschrieben           |
+| 8.12 | Einstellungen → „Beim Start im Tray bleiben“ an, App neu starten                          | Kein Fenster; nur Tray-Symbol; „Fenster öffnen“ zeigt es (ohne Tray-Symbol öffnet sich das Fenster)      |
+| 8.13 | „Beim Start spiegeln“ an, Handy per USB angesteckt, App starten                           | Spiegelung startet von selbst; Audit-Log enthält „Spiegelung gestartet“                                  |
+| 8.14 | Wie 8.13 mit zwei bereiten Handys                                                         | Nichts startet automatisch                                                                               |
+| 8.15 | Wie 8.13 ohne USB, nur WLAN-Gerät in „Zuletzt verwendet“                                  | Es wird **nicht** automatisch per WLAN verbunden                                                         |
+| 8.17 | Windows: Linksklick aufs Tray-Symbol (Handy bereit, nichts gespiegelt)                    | Spiegelung startet; erneuter Linksklick während der Spiegelung zeigt nur das Hauptfenster                |
+| 8.16 | Alte `settings.json` (Version 2) mit eigenem Profil hinlegen, starten                     | Hinweis „aus älterem Format übernommen“; Profil bleibt, Zwischenablage ist aus; Datei hat `"version": 3` |
+
+## 9. Abschlussprüfung (Definition of Done)
 
 1. Frische Installation aus dem CI-Artefakt (Prüfsumme geprüft) auf Windows **und** Linux.
 2. Handy per USB: finden, spiegeln, trennen; adb/scrcpy-Prozesse sind danach weg.

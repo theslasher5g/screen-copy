@@ -267,6 +267,19 @@ impl SettingsService {
         .map(|(s, ())| s)
     }
 
+    pub fn set_startup(
+        &self,
+        start_in_tray: bool,
+        mirror_on_start: bool,
+    ) -> Result<Settings, AppError> {
+        self.update(|s| {
+            s.start_in_tray = start_in_tray;
+            s.mirror_on_start = mirror_on_start;
+            Ok(())
+        })
+        .map(|(s, ())| s)
+    }
+
     pub fn set_path_trust(&self, trust: Option<PathTrust>) -> Result<Settings, AppError> {
         self.update(|s| {
             s.path_binaries = trust;

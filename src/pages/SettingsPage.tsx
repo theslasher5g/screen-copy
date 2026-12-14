@@ -8,6 +8,7 @@ import {
   setHotkey,
   setLanguage,
   setLimits,
+  setStartup,
   type AppError,
   type AuditView,
   type BackendStatus,
@@ -250,6 +251,36 @@ export function SettingsPage({
               <small className="muted block">{t('settings.close_to_tray.help')}</small>
             </span>
           </label>
+        )}
+        {settings && (
+          <>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={settings.startInTray}
+                onChange={(e) => {
+                  call(setStartup(e.target.checked, settings.mirrorOnStart));
+                }}
+              />
+              <span>
+                {t('settings.start_in_tray')}
+                <small className="muted block">{t('settings.start_in_tray.help')}</small>
+              </span>
+            </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={settings.mirrorOnStart}
+                onChange={(e) => {
+                  call(setStartup(settings.startInTray, e.target.checked));
+                }}
+              />
+              <span>
+                {t('settings.mirror_on_start')}
+                <small className="muted block">{t('settings.mirror_on_start.help')}</small>
+              </span>
+            </label>
+          </>
         )}
         <fieldset className="radio-group">
           <legend>{t('settings.hotkey')}</legend>

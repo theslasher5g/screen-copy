@@ -491,3 +491,38 @@ input[aria-invalid='true'] {
 .card li + li {
   margin-top: 0.35rem;
 }
+
+.btn-hero {
+  font-size: 1.15rem;
+  padding: 0.75rem 2rem;
+}
+
+.advanced > summary {
+  cursor: pointer;
+  margin: 0.75rem 0;
+  font-weight: 600;
+}
+
+.shortcut-list {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.35rem 1.25rem;
+  margin: 0.5rem 0 0;
+}
+
+.shortcut-list div {
+  display: contents;
+}
+
+.shortcut-list dt,
+.shortcut-list dd {
+  margin: 0;
+}
+
+kbd {
+  font-family: ui-monospace, 'Cascadia Code', 'DejaVu Sans Mono', monospace;
+  font-size: 0.85rem;
+  background: var(--surface-2);
+  border-radius: 4px;
+  padding: 0.1rem 0.4rem;
+}

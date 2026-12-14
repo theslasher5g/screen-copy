@@ -159,7 +159,11 @@ pub fn show_window(app: &AppHandle) {
 /// recent wireless device if no device is ready, then mirrors the single
 /// ready device with the last used options. With several ready devices the
 /// window opens so the user can choose.
-pub fn connect_and_mirror(app: &AppHandle, state: &AppState) {
+///
+/// `connect_recent` is false for the automatic start-up variant: it only
+/// mirrors a device that is already connected and never opens a wireless
+/// connection on its own (that needs an explicit click or hotkey).
+pub fn connect_and_mirror(app: &AppHandle, state: &AppState, connect_recent: bool) {
     let Some(s) = state.services() else {
         show_window(app);
         return;
@@ -173,7 +177,7 @@ pub fn connect_and_mirror(app: &AppHandle, state: &AppState) {
             .collect()
     };
     let mut devices = ready(&s);
-    if devices.is_empty() {
+    if devices.is_empty() && connect_recent {
         if let Some(first) = s.recent.views().first() {
             let _ = super::commands::connect_recent_blocking(state, &s, &first.id);
             let _ = s.devices.refresh();
@@ -191,6 +195,16 @@ pub fn connect_and_mirror(app: &AppHandle, state: &AppState) {
     }
 }
 
+/// Tray left click (Windows; Linux AppIndicator has no click events): like
+/// the iPhone-Mirroring icon, one click gets the phone on screen. Nothing
+/// mirrored yet: connect and mirror. Already mirroring: just show the window.
+pub fn tray_click(app: &AppHandle, state: &AppState) {
+    match state.services() {
+        Some(s) if mirroring_serials(&s).is_empty() => connect_and_mirror(app, state, true),
+        _ => show_window(app),
+    }
+}
+
 /// Hotkey: stop if something is mirrored, otherwise connect and start.
 pub fn toggle(app: &AppHandle, state: &AppState) {
     let Some(s) = state.services() else {
@@ -199,7 +213,7 @@ pub fn toggle(app: &AppHandle, state: &AppState) {
     };
     let running = mirroring_serials(&s);
     if running.is_empty() {
-        connect_and_mirror(app, state);
+        connect_and_mirror(app, state, true);
     } else {
         for serial in running {
             let _ = stop_mirror(app, state, &s, &serial);

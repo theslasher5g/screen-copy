@@ -289,6 +289,7 @@ fn run(app: &AppHandle, state: &Arc<AppState>, set: BinarySet, source: BinarySou
     }
 
     let mut tick: u32 = 0;
+    let mut startup_done = false;
     while !state.is_stopping() {
         for ev in s.conn.poll() {
             actions::finish_mirror_event(app, state, &s, &ev, None);
@@ -319,6 +320,14 @@ fn run(app: &AppHandle, state: &Arc<AppState>, set: BinarySet, source: BinarySou
                     if let (Some(model), Some(t)) = (&d.model, s.conn.target_of(&d.serial)) {
                         s.recent.set_name(&t, &model.replace('_', " "));
                     }
+                }
+            }
+            // One-shot, after the first successful device list: "mirror on
+            // start" for exactly one ready device (no wireless connecting).
+            if !startup_done && ev.error.is_none() {
+                startup_done = true;
+                if state.settings.get().mirror_on_start {
+                    actions::connect_and_mirror(app, state, false);
                 }
             }
             if last.as_ref() != Some(&ev) {

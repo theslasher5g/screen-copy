@@ -199,7 +199,7 @@ pub fn create(app: &AppHandle, state: &Arc<AppState>) {
                         .name("tray-action".into())
                         .spawn(move || {
                             if connect {
-                                actions::connect_and_mirror(&app, &state);
+                                actions::connect_and_mirror(&app, &state, true);
                             } else if let Some(s) = state.services() {
                                 actions::disconnect_all(&app, &state, &s);
                             }
@@ -215,7 +215,11 @@ pub fn create(app: &AppHandle, state: &Arc<AppState>) {
                 ..
             } = event
             {
-                actions::show_window(tray.app_handle());
+                let app = tray.app_handle();
+                match app.try_state::<Arc<AppState>>() {
+                    Some(state) => actions::tray_click(app, &state),
+                    None => actions::show_window(app),
+                }
             }
         })
         .build(app);

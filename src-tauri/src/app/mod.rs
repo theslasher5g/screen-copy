@@ -63,6 +63,7 @@ pub fn run() {
             commands::extend_session,
             commands::set_limits,
             commands::set_close_to_tray,
+            commands::set_startup,
             commands::set_hotkey,
             commands::hotkey_status,
             commands::set_ui_language,
@@ -82,6 +83,11 @@ pub fn run() {
             app.manage(state.clone());
             state.audit.record(Event::AppStart, None);
             tray::create(app.handle(), &state);
+            // The window starts hidden (tauri.conf.json) and is shown here,
+            // unless the user wants to start in the tray and a tray exists.
+            if !(state.settings.get().start_in_tray && tray::available()) {
+                actions::show_window(app.handle());
+            }
             hotkey::apply(app.handle(), &state, state.settings.get().hotkey.as_deref());
             poller::start(app.handle().clone(), state);
             Ok(())

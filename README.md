@@ -37,6 +37,14 @@ Kabelloses Debugging mit Kopplung, USB-Zugriff (Linux: udev-Regeln, Windows: Tre
 Alternativen ohne gemeinsames WLAN (USB-Kabel oder Hotspot des Computers; Bluetooth ist mit adb
 nicht möglich). „Diagnose“ prüft, ob alles bereit ist, und nennt bei Problemen den nächsten Schritt.
 
+## Bedienung wie aus einem Guss
+
+- Startseite „Spiegeln“: Handy anstecken, ein Klick auf „Spiegeln starten“. Weitere Optionen sind eingeklappt.
+- Im Tray (Linux: oberster Menüpunkt „Verbinden und spiegeln“, Windows: auch Linksklick) oder per Tastenkürzel.
+- Optional: im Tray starten und beim Start automatisch spiegeln (nur bereits verbundene Handys, nie per WLAN).
+- Die Zwischenablage wird **nicht** automatisch abgeglichen (einschaltbar). Text einfügen: Alt+Shift+V.
+- Handy-Tasten im Fenster: Alt+B Zurück, Alt+H Home, Alt+S Übersicht (Übersicht in der App).
+
 ## Entwicklung
 
 Voraussetzungen:
