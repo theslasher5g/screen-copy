@@ -342,5 +342,5 @@
   "settings.start_in_tray": "Beim Start im Tray bleiben",
   "settings.start_in_tray.help": "Das Fenster öffnet sich nicht von selbst. Nur wirksam, wenn ein Tray-Symbol vorhanden ist.",
   "settings.mirror_on_start": "Beim Start spiegeln, wenn genau ein Handy bereit ist",
-  "settings.mirror_on_start.help": "Es werden nur bereits verbundene, autorisierte Handys gespiegelt, nie automatisch per WLAN. Zeitlimits und Protokoll gelten wie immer."
+  "settings.mirror_on_start.help": "Es werden nur bereits verbundene, autorisierte Handys gespiegelt (bis zu 15 Sekunden Wartezeit nach dem Start), nie automatisch per WLAN. Zeitlimits und Protokoll gelten wie immer."
 }

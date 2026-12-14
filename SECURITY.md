@@ -282,7 +282,7 @@ disconnect`).
 ### Zwischenablage, Fensteroptionen und Autostart (A4, A5)
 
 - **Zwischenablage: standardmäßig aus.** scrcpy gleicht die Zwischenablage von Haus aus in
-  **beide** Richtungen ab. Bis einschließlich Version 0.1.0 war das auch in dieser App so (der
+  **beide** Richtungen ab. Vor Schritt h war das auch in dieser App so (der
   Argument-Builder hat es nicht abgeschaltet). Seit Schritt h übergibt der Builder immer
   `--no-clipboard-autosync`, außer der Nutzer schaltet „Zwischenablage automatisch abgleichen“
   ein (pro Profil speicherbar). Ohne Abgleich gelangen kopierte Passwörter nicht auf das andere
@@ -293,7 +293,7 @@ disconnect`).
   unter manchen Fenstermanagern bzw. Wayland nie voreingestellt.
 - **Autostart:** „Im Tray starten“ und „Beim Start spiegeln“ sind standardmäßig aus.
   „Beim Start spiegeln“ spiegelt nur ein **bereits verbundenes, autorisiertes** Gerät und nur,
-  wenn genau eines bereit ist. Es öffnet **nie** selbst eine WLAN-Verbindung (das bleibt
+  wenn genau eines bereit ist (es wartet dafür bis zu 15 Sekunden auf das Handy und zeigt dabei nie das Fenster). Es öffnet **nie** selbst eine WLAN-Verbindung (das bleibt
   Tray-Klick, Tastenkürzel oder Oberfläche vorbehalten). Zeitlimits und Audit-Log gelten
   unverändert.
 

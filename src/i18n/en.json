@@ -342,5 +342,5 @@
   "settings.start_in_tray": "Start hidden in the tray",
   "settings.start_in_tray.help": "The window does not open by itself. Only works if a tray icon is available.",
   "settings.mirror_on_start": "Mirror on start if exactly one phone is ready",
-  "settings.mirror_on_start.help": "Only phones that are already connected and authorized are mirrored, never automatically over Wi-Fi. Time limits and the log apply as usual."
+  "settings.mirror_on_start.help": "Only phones that are already connected and authorized are mirrored (waits up to 15 seconds after start), never automatically over Wi-Fi. Time limits and the log apply as usual."
 }

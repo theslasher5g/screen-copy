@@ -162,25 +162,27 @@ Tipp zum Abkürzen der Wartezeiten: In „Einstellungen“ → „Sitzungen“ d
 
 ## 8. Ein-Klick-Start, Handy-Look, Zwischenablage (Schritt h)
 
-| #    | Schritt                                                                                   | Erwartung                                                                                                |
-| ---- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| 8.1  | App starten (Handy per USB, autorisiert)                                                  | Startseite ist „Spiegeln“ mit Gerät und großem Knopf „Spiegeln starten“; ein Klick öffnet das Fenster    |
-| 8.2  | Ohne Handy starten                                                                        | Hinweis „kein Gerät“ mit Knöpfen „Handy einrichten“ und „Diagnose öffnen“                                |
-| 8.3  | „Weitere Optionen“ auf- und zuklappen                                                     | Auflösung, Bitrate, FPS, Tastatur, Fenster/Zwischenablage nur dort; Profile bleiben oben sichtbar        |
-| 8.4  | **Zwischenablage aus (Standard):** am PC Text kopieren, im Handy in ein Textfeld einfügen | Es wird **nicht** der PC-Text eingefügt                                                                  |
-| 8.5  | Zwischenablage aus: am Handy Text kopieren, am PC einfügen (Strg+V)                       | Es erscheint **nicht** der Text vom Handy                                                                |
-| 8.6  | Zwischenablage aus: PC-Text kopieren, im Handyfenster Alt+Shift+V                         | Text wird getippt eingefügt                                                                              |
-| 8.7  | „Zwischenablage automatisch abgleichen“ einschalten, 8.4 und 8.5 wiederholen              | Beide Richtungen funktionieren                                                                           |
-| 8.8  | „Immer im Vordergrund“ einschalten, Spiegeln starten, anderes Fenster anklicken           | Handyfenster bleibt oben                                                                                 |
-| 8.9  | „Fenster ohne Rahmen“ einschalten, Spiegeln starten                                       | Fenster ohne Titelleiste; Beenden mit Alt+Q funktioniert                                                 |
-| 8.10 | Linux/Wayland mit rahmenlosem Fenster                                                     | Evtl. schwer verschiebbar (bekannt); Alt+Q beendet                                                       |
-| 8.11 | Kürzel im Fenster: Alt+B, Alt+H, Alt+S, Alt+N, Alt+↑/↓, Rechtsklick, Mittelklick          | Zurück, Home, Übersicht, Benachrichtigungen, Lautstärke wie in der Übersichtskarte beschrieben           |
-| 8.12 | Einstellungen → „Beim Start im Tray bleiben“ an, App neu starten                          | Kein Fenster; nur Tray-Symbol; „Fenster öffnen“ zeigt es (ohne Tray-Symbol öffnet sich das Fenster)      |
-| 8.13 | „Beim Start spiegeln“ an, Handy per USB angesteckt, App starten                           | Spiegelung startet von selbst; Audit-Log enthält „Spiegelung gestartet“                                  |
-| 8.14 | Wie 8.13 mit zwei bereiten Handys                                                         | Nichts startet automatisch                                                                               |
-| 8.15 | Wie 8.13 ohne USB, nur WLAN-Gerät in „Zuletzt verwendet“                                  | Es wird **nicht** automatisch per WLAN verbunden                                                         |
-| 8.17 | Windows: Linksklick aufs Tray-Symbol (Handy bereit, nichts gespiegelt)                    | Spiegelung startet; erneuter Linksklick während der Spiegelung zeigt nur das Hauptfenster                |
-| 8.16 | Alte `settings.json` (Version 2) mit eigenem Profil hinlegen, starten                     | Hinweis „aus älterem Format übernommen“; Profil bleibt, Zwischenablage ist aus; Datei hat `"version": 3` |
+| #     | Schritt                                                                                   | Erwartung                                                                                                |
+| ----- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| 8.1   | App starten (Handy per USB, autorisiert)                                                  | Startseite ist „Spiegeln“ mit Gerät und großem Knopf „Spiegeln starten“; ein Klick öffnet das Fenster    |
+| 8.2   | Ohne Handy starten                                                                        | Hinweis „kein Gerät“ mit Knöpfen „Handy einrichten“ und „Diagnose öffnen“                                |
+| 8.3   | „Weitere Optionen“ auf- und zuklappen                                                     | Auflösung, Bitrate, FPS, Tastatur, Fenster/Zwischenablage nur dort; Profile bleiben oben sichtbar        |
+| 8.4   | **Zwischenablage aus (Standard):** am PC Text kopieren, im Handy in ein Textfeld einfügen | Es wird **nicht** der PC-Text eingefügt                                                                  |
+| 8.5   | Zwischenablage aus: am Handy Text kopieren, am PC einfügen (Strg+V)                       | Es erscheint **nicht** der Text vom Handy                                                                |
+| 8.6   | Zwischenablage aus: PC-Text kopieren, im Handyfenster Alt+Shift+V                         | Text wird getippt eingefügt                                                                              |
+| 8.7   | „Zwischenablage automatisch abgleichen“ einschalten, 8.4 und 8.5 wiederholen              | Beide Richtungen funktionieren                                                                           |
+| 8.8   | „Immer im Vordergrund“ einschalten, Spiegeln starten, anderes Fenster anklicken           | Handyfenster bleibt oben                                                                                 |
+| 8.9   | „Fenster ohne Rahmen“ einschalten, Spiegeln starten                                       | Fenster ohne Titelleiste; Beenden mit Alt+Q funktioniert                                                 |
+| 8.10  | Linux/Wayland mit rahmenlosem Fenster                                                     | Evtl. schwer verschiebbar (bekannt); Alt+Q beendet                                                       |
+| 8.11  | Kürzel im Fenster: Alt+B, Alt+H, Alt+S, Alt+N, Alt+↑/↓, Rechtsklick, Mittelklick          | Zurück, Home, Übersicht, Benachrichtigungen, Lautstärke wie in der Übersichtskarte beschrieben           |
+| 8.12  | Einstellungen → „Beim Start im Tray bleiben“ an, App neu starten                          | Kein Fenster; nur Tray-Symbol; „Fenster öffnen“ zeigt es (ohne Tray-Symbol öffnet sich das Fenster)      |
+| 8.13  | „Beim Start spiegeln“ an, Handy **schon vor dem Start** per USB angesteckt, App starten   | Spiegelung startet nach wenigen Sekunden von selbst; Audit-Log enthält „Spiegelung gestartet“            |
+| 8.13b | Wie 8.13, aber Handy erst **nach** dem Start (innerhalb von 15 s) anstecken               | Spiegelung startet, sobald das Handy bereit ist; nach 15 s ohne Handy passiert nichts mehr               |
+| 8.14  | Wie 8.13 mit zwei bereiten Handys                                                         | Nichts startet automatisch, **kein Fenster** erscheint                                                   |
+| 8.15  | Wie 8.13 ohne USB, nur WLAN-Gerät in „Zuletzt verwendet“                                  | Es wird **nicht** automatisch per WLAN verbunden, kein Fenster                                           |
+| 8.15b | „Im Tray starten“ **und** „Beim Start spiegeln“ an, Handy angesteckt                      | Nur das Handyfenster erscheint, das Hauptfenster bleibt verborgen                                        |
+| 8.17  | Windows: Linksklick aufs Tray-Symbol (Handy bereit, nichts gespiegelt)                    | Spiegelung startet; erneuter Linksklick während der Spiegelung zeigt nur das Hauptfenster                |
+| 8.16  | Alte `settings.json` (Version 2) mit eigenem Profil hinlegen, starten                     | Hinweis „aus älterem Format übernommen“; Profil bleibt, Zwischenablage ist aus; Datei hat `"version": 3` |
 
 ## 9. Abschlussprüfung (Definition of Done)
 

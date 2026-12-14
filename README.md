@@ -40,7 +40,7 @@ nicht möglich). „Diagnose“ prüft, ob alles bereit ist, und nennt bei Probl
 ## Bedienung wie aus einem Guss
 
 - Startseite „Spiegeln“: Handy anstecken, ein Klick auf „Spiegeln starten“. Weitere Optionen sind eingeklappt.
-- Im Tray (Linux: oberster Menüpunkt „Verbinden und spiegeln“, Windows: auch Linksklick) oder per Tastenkürzel.
+- Im Tray (Linux: oberster Menüpunkt „Verbinden und spiegeln“, Windows: auch Linksklick aufs Symbol) oder per Tastenkürzel.
 - Optional: im Tray starten und beim Start automatisch spiegeln (nur bereits verbundene Handys, nie per WLAN).
 - Die Zwischenablage wird **nicht** automatisch abgeglichen (einschaltbar). Text einfügen: Alt+Shift+V.
 - Handy-Tasten im Fenster: Alt+B Zurück, Alt+H Home, Alt+S Übersicht (Übersicht in der App).

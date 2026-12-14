@@ -238,6 +238,9 @@ pub fn check_path_binaries(c: &PathCandidate) -> Result<BinarySet, BinaryError> 
     Ok(c.binary_set(path_binaries::fmt_version(scrcpy)))
 }
 
+/// How long "mirror on start" waits for a phone to become ready.
+const AUTO_START_GRACE: Duration = Duration::from_secs(15);
+
 fn init(state: &AppState, set: BinarySet, source: BinarySource) -> Option<Services> {
     let runner = Arc::new(RealRunner::new(set.clone()));
     let services = Services {
@@ -289,7 +292,9 @@ fn run(app: &AppHandle, state: &Arc<AppState>, set: BinarySet, source: BinarySou
     }
 
     let mut tick: u32 = 0;
-    let mut startup_done = false;
+    // "Mirror on start" waits for the phone to show up, but only this long.
+    let mut startup_done = !state.settings.get().mirror_on_start;
+    let startup_deadline = Instant::now() + AUTO_START_GRACE;
     while !state.is_stopping() {
         for ev in s.conn.poll() {
             actions::finish_mirror_event(app, state, &s, &ev, None);
@@ -322,13 +327,12 @@ fn run(app: &AppHandle, state: &Arc<AppState>, set: BinarySet, source: BinarySou
                     }
                 }
             }
-            // One-shot, after the first successful device list: "mirror on
-            // start" for exactly one ready device (no wireless connecting).
+            // One-shot "mirror on start" for exactly one ready device (no
+            // wireless connecting, no window). Retried until the phone shows
+            // up (right after start-server the list is often still empty).
             if !startup_done && ev.error.is_none() {
-                startup_done = true;
-                if state.settings.get().mirror_on_start {
-                    actions::connect_and_mirror(app, state, false);
-                }
+                startup_done =
+                    actions::mirror_on_start(app, state, &s) || Instant::now() >= startup_deadline;
             }
             if last.as_ref() != Some(&ev) {
                 let _ = app.emit("devices-changed", &ev);

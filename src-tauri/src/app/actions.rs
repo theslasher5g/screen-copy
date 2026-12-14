@@ -155,33 +155,30 @@ pub fn show_window(app: &AppHandle) {
     }
 }
 
+fn ready_devices(s: &Services) -> Vec<AdbDevice> {
+    let busy = mirroring_serials(s);
+    s.devices
+        .current()
+        .into_iter()
+        .filter(|d| d.state == DeviceState::Connected && !busy.contains(&d.serial))
+        .collect()
+}
+
 /// Tray "Connect" and hotkey (when nothing is mirrored): connects the most
 /// recent wireless device if no device is ready, then mirrors the single
 /// ready device with the last used options. With several ready devices the
 /// window opens so the user can choose.
-///
-/// `connect_recent` is false for the automatic start-up variant: it only
-/// mirrors a device that is already connected and never opens a wireless
-/// connection on its own (that needs an explicit click or hotkey).
-pub fn connect_and_mirror(app: &AppHandle, state: &AppState, connect_recent: bool) {
+pub fn connect_and_mirror(app: &AppHandle, state: &AppState) {
     let Some(s) = state.services() else {
         show_window(app);
         return;
     };
-    let ready = |s: &Services| -> Vec<AdbDevice> {
-        let busy = mirroring_serials(s);
-        s.devices
-            .current()
-            .into_iter()
-            .filter(|d| d.state == DeviceState::Connected && !busy.contains(&d.serial))
-            .collect()
-    };
-    let mut devices = ready(&s);
-    if devices.is_empty() && connect_recent {
+    let mut devices = ready_devices(&s);
+    if devices.is_empty() {
         if let Some(first) = s.recent.views().first() {
             let _ = super::commands::connect_recent_blocking(state, &s, &first.id);
             let _ = s.devices.refresh();
-            devices = ready(&s);
+            devices = ready_devices(&s);
         }
     }
     let options = state.settings.get().last_options;
@@ -195,12 +192,31 @@ pub fn connect_and_mirror(app: &AppHandle, state: &AppState, connect_recent: boo
     }
 }
 
+/// "Mirror on start": mirrors a device that is already connected, but only
+/// if exactly one is ready. It never opens a wireless connection and never
+/// shows the window (the user may have chosen to start hidden in the tray).
+/// Returns true once the decision is final; false means "no device yet,
+/// ask again" (right after `adb start-server` the list is often still empty).
+pub fn mirror_on_start(app: &AppHandle, state: &AppState, s: &Services) -> bool {
+    match ready_devices(s).as_slice() {
+        [one] => {
+            let options = state.settings.get().last_options;
+            // A failure is visible in the audit log; no window pops up.
+            let _ = start_mirror(app, state, s, one, &options);
+            true
+        }
+        [] => false,
+        // Several phones: never guess which one.
+        _ => true,
+    }
+}
+
 /// Tray left click (Windows; Linux AppIndicator has no click events): like
 /// the iPhone-Mirroring icon, one click gets the phone on screen. Nothing
 /// mirrored yet: connect and mirror. Already mirroring: just show the window.
 pub fn tray_click(app: &AppHandle, state: &AppState) {
     match state.services() {
-        Some(s) if mirroring_serials(&s).is_empty() => connect_and_mirror(app, state, true),
+        Some(s) if mirroring_serials(&s).is_empty() => connect_and_mirror(app, state),
         _ => show_window(app),
     }
 }
@@ -213,7 +229,7 @@ pub fn toggle(app: &AppHandle, state: &AppState) {
     };
     let running = mirroring_serials(&s);
     if running.is_empty() {
-        connect_and_mirror(app, state, true);
+        connect_and_mirror(app, state);
     } else {
         for serial in running {
             let _ = stop_mirror(app, state, &s, &serial);

@@ -199,7 +199,7 @@ pub fn create(app: &AppHandle, state: &Arc<AppState>) {
                         .name("tray-action".into())
                         .spawn(move || {
                             if connect {
-                                actions::connect_and_mirror(&app, &state, true);
+                                actions::connect_and_mirror(&app, &state);
                             } else if let Some(s) = state.services() {
                                 actions::disconnect_all(&app, &state, &s);
                             }
@@ -215,10 +215,16 @@ pub fn create(app: &AppHandle, state: &Arc<AppState>) {
                 ..
             } = event
             {
-                let app = tray.app_handle();
+                let app = tray.app_handle().clone();
                 match app.try_state::<Arc<AppState>>() {
-                    Some(state) => actions::tray_click(app, &state),
-                    None => actions::show_window(app),
+                    // adb/scrcpy calls block: never on the event thread.
+                    Some(state) => {
+                        let state = state.inner().clone();
+                        let _ = thread::Builder::new()
+                            .name("tray-click".into())
+                            .spawn(move || actions::tray_click(&app, &state));
+                    }
+                    None => actions::show_window(&app),
                 }
             }
         })
